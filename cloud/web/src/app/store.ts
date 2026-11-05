@@ -152,7 +152,8 @@ export const useApp = create<AppState>((set, get) => ({
     const scheme = platform.colorScheme();
     if (scheme) set({ systemScheme: scheme });
     platform.onColorSchemeChange((value) => set({ systemScheme: value }));
-    if (!hasLanguagePreference()) useI18n.getState().setLanguage(detectLanguage(platform.languageCode()));
+    // Until sign-in, the platform's language; the account's own language replaces it afterwards.
+    if (!hasLanguagePreference()) useI18n.getState().setLanguage(detectLanguage(platform.languageCode()), false);
 
     const startLink = decodeDeepLink(platform.startParam());
     set({ pendingLink: startLink && startLink.kind !== "link" ? startLink : null });
@@ -218,8 +219,16 @@ export const useApp = create<AppState>((set, get) => ({
 
   completeSignIn(response) {
     setToken(response.token);
-    if (response.profile.language && hasLanguagePreference() === false) {
-      useI18n.getState().setLanguage(response.profile.language as Language);
+    // One language for the app, the stories and the bot's messages: the account's, unless this
+    // device has a language chosen in Settings, which then becomes the account's too.
+    const ui = useI18n.getState().language;
+    if (!hasLanguagePreference() && response.profile.language) {
+      useI18n.getState().setLanguage(response.profile.language as Language, false);
+    } else if (response.profile.language !== ui) {
+      void api
+        .updateMe({ language: ui })
+        .then((profile) => get().setProfile(profile))
+        .catch(() => undefined);
     }
     set({
       profile: response.profile,

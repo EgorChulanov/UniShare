@@ -45,14 +45,15 @@ function storedLanguage(): Language | null {
 
 interface I18nState {
   language: Language;
-  setLanguage(language: Language): void;
+  /** `remember: false` shows a language without making it the user's choice (detected, or from the profile). */
+  setLanguage(language: Language, remember?: boolean): void;
 }
 
 export const useI18n = create<I18nState>((set) => ({
   language: storedLanguage() ?? "ru",
-  setLanguage(language) {
+  setLanguage(language, remember = true) {
     try {
-      localStorage.setItem(STORAGE_KEY, language);
+      if (remember) localStorage.setItem(STORAGE_KEY, language);
     } catch {
       /* ignored */
     }
