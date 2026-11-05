@@ -907,6 +907,10 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
    time and an earlier fallback declaration in the same rule would not apply. Plain colors
    instead; rgb(92, 72, 223) is --primary and rgb(164, 150, 247) the dark --tertiary. */
 @supports not (color: color-mix(in srgb, red 50%, blue)) {
+  /* glisse darkens filled buttons on press and hover with color-mix(var(...)), which computes to transparent here. */
+  .lg-button[data-variant="filled"]:is(:active, [data-pressed]),
+  .lg-button[data-variant="filled"]:hover { background-color: var(--lg-button-fill); }
+  .lg-button[data-variant="filled"]:is(:active, [data-pressed]) { filter: brightness(0.88); }
   .glass { background: var(--card); border: 1px solid var(--separator); }
   .capsule-btn, .type-badge, .textarea { border: 1px solid var(--separator); }
   .avatar { color: var(--text-2); background: var(--card); }

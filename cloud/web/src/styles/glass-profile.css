@@ -57,8 +57,6 @@ body:has(.sheet) .profile-hero .lg-glass { -webkit-backdrop-filter: none; backdr
 
 /* WebKit draws a type="search" input as a native search field (its own rounding and decoration
    padding); glisse hides only the cancel button. As the search screen does (glass-nav.css). */
-.lg-input.gp-search-field input { -webkit-appearance: none; appearance: none; border-radius: 0; }
-.lg-input.gp-search-field input::-webkit-search-decoration { -webkit-appearance: none; }
 
 /* ── My Profile hero (ProfileScreen) ── */
 
@@ -128,3 +126,6 @@ body:has(.sheet) .profile-hero .lg-glass { -webkit-backdrop-filter: none; backdr
 /* The games editor's place while the edit sheet slides in (EditProfileSheet: useSettled), about as
    tall as the editor, below the fold either way. */
 .gp-picker-pending { min-height: 560px; }
+
+/* The Steam privacy note's link capsule wraps inside its column on 320px phones. */
+.lg-button.g-btn.small.gp-note-link { max-width: 100%; height: auto; min-height: 36px; padding-block: 8px; white-space: normal; text-align: start; }

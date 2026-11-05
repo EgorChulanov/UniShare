@@ -139,5 +139,3 @@
 
 /* Frosted (above). WebKit draws a type="search" input as a native search field with its own padding
    and decoration; glisse hides only the cancel button. */
-.g-search-screen-field input { -webkit-appearance: none; appearance: none; }
-.g-search-screen-field input::-webkit-search-decoration { -webkit-appearance: none; }

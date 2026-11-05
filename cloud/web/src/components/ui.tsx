@@ -437,7 +437,19 @@ export function Segmented<T extends string>(props: { options: { value: T; label:
   const segment = width ? Math.floor(width / options.length) : 0;
   return (
     // Narrow segments (four filters on a small phone) take smaller labels, so "Отклонены" still fits.
-    <div ref={ref} className="g-segmented" data-compact={segment && segment < 92 ? "" : undefined}>
+    <div
+      ref={ref}
+      className="g-segmented"
+      data-compact={segment && segment < 92 ? "" : undefined}
+      // A tap or click leaves no focus on the segment: glisse's arrow keys are for keyboard users
+      // who Tab here, and after a click ← / → stay the feed's pass / like, as before.
+      onPointerUp={() =>
+        requestAnimationFrame(() => {
+          const focused = document.activeElement;
+          if (focused instanceof HTMLElement && ref.current?.contains(focused) && !focused.matches(":focus-visible")) focused.blur();
+        })
+      }
+    >
       <SegmentedControl
         items={options}
         value={value}
@@ -517,7 +529,22 @@ export function SearchInput({
   useLayoutEffect(() => {
     field.current?.parentElement?.querySelector(".lg-input-clear")?.setAttribute("aria-label", t("steam.clear"));
   });
-  return <SearchField ref={field} className={cx("g-search", large && "large", className)} value={value} onValueChange={onChange} placeholder={placeholder ?? t("search")} {...props} />;
+  // glisse focuses the field on pointerdown anywhere in it; a touch there may be the start of a
+  // scroll, so touch and pen focus on click instead, as the old <label> fields did.
+  const outside = (target: EventTarget) => target !== field.current && !(target as Element).closest?.(".lg-input-clear");
+  return (
+    <span
+      style={{ display: "contents" }}
+      onPointerDownCapture={(event) => {
+        if (event.pointerType !== "mouse" && outside(event.target)) event.stopPropagation();
+      }}
+      onClick={(event) => {
+        if (outside(event.target)) field.current?.focus();
+      }}
+    >
+      <SearchField ref={field} className={cx("g-search", large && "large", className)} value={value} onValueChange={onChange} placeholder={placeholder ?? t("search")} {...props} />
+    </span>
+  );
 }
 
 /**

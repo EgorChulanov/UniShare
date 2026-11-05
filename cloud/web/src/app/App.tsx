@@ -246,6 +246,16 @@ function TabBar() {
   // width at once (a resized glass is a new SVG filter), so its slot does too rather than spring.
   const docked = tab === "chats";
   const slot = useRef<HTMLDivElement>(null);
+  // The half of the bar that collapses or expands becomes inert, which would drop keyboard focus to
+  // <body>: read before the commit whether that half holds focus, then move it to the other half.
+  const focusInSlot = slot.current?.contains(document.activeElement) ?? false;
+  useLayoutEffect(() => {
+    const element = slot.current;
+    if (!element || !focusInSlot) return;
+    const target = isCollapsed ? element.querySelector<HTMLElement>(".g-tab-mini") : element.querySelector<HTMLElement>('.g-tab-full [aria-current="page"]');
+    target?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCollapsed]);
   useLayoutEffect(() => {
     const element = slot.current;
     if (!element || !window.matchMedia(DOCKS).matches) return;

@@ -108,6 +108,9 @@
 .lg-button.g-icon-btn::before { content: ""; position: absolute; inset: min(0px, calc((var(--g-size, 44px) - 44px) / 2)); border-radius: 50%; }
 
 /* ── SearchInput ── */
+/* glisse renders type="search": WebKit would draw its own rounded native field inside the glass. */
+.lg-input.g-search input { -webkit-appearance: none; appearance: none; border-radius: 0; }
+.lg-input.g-search input::-webkit-search-decoration { -webkit-appearance: none; }
 
 .lg-input.g-search { max-width: none; height: 44px; padding: 0 16px; border-radius: 22px; }
 .lg-input.g-search .lg-input-icon { width: 17px; height: 17px; }

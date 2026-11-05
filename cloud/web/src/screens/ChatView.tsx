@@ -517,7 +517,12 @@ export function GuardedMenu(props: ComponentProps<typeof GlassMenu>) {
     const down = (event: PointerEvent) => {
       // Any press but on the trigger (under the card anyway): on the layer, on the card, or on what the
       // layer cannot cover, such as the backdrop beside a sheet that is a dialog on a wide screen.
-      if (host.current?.querySelector(".lg-menu > .lg-button")?.contains(event.target as Node)) return;
+      const trigger = host.current?.querySelector<HTMLElement>(".lg-menu > .lg-button");
+      if (!trigger || trigger.contains(event.target as Node)) return;
+      // The card opens over its trigger, with its first row where the trigger was: a press there
+      // closes the menu, as a second tap on the trigger always did, instead of picking that row.
+      const box = trigger.getBoundingClientRect();
+      const onTrigger = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
       letGo.current?.();
       let timer = 0;
       // glisse picks the item with a synthetic click, and a keyboard press gives no pointer down.
@@ -528,7 +533,8 @@ export function GuardedMenu(props: ComponentProps<typeof GlassMenu>) {
         release();
       };
       // A press that ends without a click (dragged away, scrubbed) lets go a moment later, or at the next press.
-      const up = () => {
+      const up = (next: PointerEvent) => {
+        if (onTrigger) next.stopPropagation();
         timer = window.setTimeout(release, 500);
         window.addEventListener("pointerdown", release, true);
       };
@@ -546,6 +552,13 @@ export function GuardedMenu(props: ComponentProps<typeof GlassMenu>) {
       window.addEventListener("pointercancel", release, true);
       letGo.current = release;
       setPressed(true);
+      if (onTrigger) {
+        // Before glisse's listeners hear the press, so no row is picked on release; the trusted
+        // click that follows lands on the trigger and is swallowed above, so it does not reopen.
+        event.stopPropagation();
+        event.preventDefault();
+        trigger.click();
+      }
     };
     window.addEventListener("pointerdown", down, true);
     return () => window.removeEventListener("pointerdown", down, true);
