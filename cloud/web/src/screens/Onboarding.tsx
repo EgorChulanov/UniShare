@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { AtSign, Camera, ChevronLeft, Circle, PlusCircle, Sparkles, X } from "lucide-react";
+import { AtSign, Camera, ChevronLeft, Circle, Plus, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   AVATAR_PRESETS,
@@ -18,7 +18,7 @@ import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { errorMessage, useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { Avatar, BrandIcon, PlatformBadge, PresetAvatar, SelectedDot, Spinner, platformColor } from "../components/ui";
+import { Avatar, BrandIcon, GlassButton, GlassIconButton, PlatformBadge, PresetAvatar, SelectedDot, Spinner, platformColor } from "../components/ui";
 import { GamePicker, GamePlatformTabs } from "../components/GamePicker";
 import { AvatarPickerSheet, type AvatarChoice } from "./AvatarPickerSheet";
 
@@ -199,7 +199,8 @@ export function Onboarding() {
 
             {step === "username" && (
               <div className="col" style={{ gap: 16, alignItems: "center" }}>
-                <label className={`field glass ${sanitizeUsername(username) ? "gradient-border" : ""}`} style={{ width: "100%" }}>
+                {/* glisse's field look in CSS (glass-profile.css: gp-glass), as tall as Next under it. */}
+                <label className={`field gp-field gp-glass ${sanitizeUsername(username) ? "gradient-border" : ""}`} style={{ width: "100%" }}>
                   <AtSign size={18} className="secondary" />
                   <input
                     value={username}
@@ -227,14 +228,24 @@ export function Onboarding() {
 
             {step === "avatar" && (
               <div className="col" style={{ alignItems: "center", gap: 22 }}>
-                <button className="onboarding-avatar" onClick={() => setAvatarPicker(true)} aria-label={t("avatar.choose")}>
-                  <span className="gradient-border" style={{ borderRadius: "50%", padding: 3, display: "flex" }}>
-                    <Avatar url={avatarPreview ?? avatarUrl} size={140} />
-                  </span>
-                  <span className="camera">
-                    <Camera size={17} strokeWidth={2.4} />
-                  </span>
-                </button>
+                <span className="gp-pic">
+                  <button className="onboarding-avatar" onClick={() => setAvatarPicker(true)} aria-label={t("avatar.choose")}>
+                    <span className="gradient-border" style={{ borderRadius: "50%", padding: 3, display: "flex" }}>
+                      <Avatar url={avatarPreview ?? avatarUrl} size={140} />
+                    </span>
+                  </button>
+                  {/* The photo's own button already says this: the badge only adds a bigger target to tap. */}
+                  <GlassIconButton
+                    className="gp-camera large gp-flat"
+                    size={40}
+                    variant="filled"
+                    icon={<Camera strokeWidth={2.4} />}
+                    onClick={() => setAvatarPicker(true)}
+                    aria-label={t("avatar.choose")}
+                    aria-hidden
+                    tabIndex={-1}
+                  />
+                </span>
                 <div className="quick-presets" role="group" aria-label={t("avatar.presets")}>
                   {QUICK_PRESETS.map((preset) => {
                     const value = `${AVATAR_PRESET_PREFIX}${preset.id}`;
@@ -257,13 +268,14 @@ export function Onboarding() {
                     );
                   })}
                 </div>
-                <button className="glass row" style={{ gap: 8, padding: "14px 24px", borderRadius: 16, color: "var(--accent-text)", fontSize: 15, fontWeight: 700 }} onClick={() => setAvatarPicker(true)}>
-                  <Sparkles size={18} /> {t("avatar.choose")}
-                </button>
+                <GlassButton accent className="gp-choose gp-flat" icon={<Sparkles />} onClick={() => setAvatarPicker(true)}>
+                  {t("avatar.choose")}
+                </GlassButton>
                 {platformPhoto && (avatarFile || avatarUrl !== platformPhoto) && (
-                  <button
-                    className="btn-plain"
-                    style={{ fontSize: 15 }}
+                  <GlassButton
+                    small
+                    accent
+                    className="gp-flat"
                     onClick={() => {
                       setAvatarFile(null);
                       setAvatarPreview(null);
@@ -271,7 +283,7 @@ export function Onboarding() {
                     }}
                   >
                     {t("onboarding.avatar.platform")}
-                  </button>
+                  </GlassButton>
                 )}
                 <span className="secondary" style={{ fontSize: 13, textAlign: "center" }}>
                   {t("avatar.onboarding.hint")}
@@ -319,24 +331,20 @@ export function Onboarding() {
             {step === "skills" && (
               <div className="col" style={{ gap: 16 }}>
                 <form
-                  className="field glass"
+                  className="field gp-field gp-glass with-action"
                   onSubmit={(event) => {
                     event.preventDefault();
                     addSkill();
                   }}
                 >
                   <input value={skillInput} onChange={(event) => setSkillInput(event.target.value)} placeholder={t("onboarding.skills.placeholder")} maxLength={40} />
-                  <button type="submit" aria-label="add" style={{ display: "flex", color: "var(--primary)" }}>
-                    <PlusCircle size={24} fill="currentColor" color="var(--bg)" />
-                  </button>
+                  <GlassIconButton type="submit" variant="filled" className="gp-flat" size={36} icon={<Plus strokeWidth={2.8} />} aria-label={t("skills.add")} />
                 </form>
                 <div className="flow">
                   {skills.map((skill) => (
-                    <span key={skill} className="chip" style={{ background: "color-mix(in srgb, var(--primary) 20%, transparent)", fontSize: 14 }}>
+                    <span key={skill} className="chip gp-chip" style={{ background: "color-mix(in srgb, var(--primary) 20%, transparent)", fontSize: 14 }}>
                       {skill}
-                      <button onClick={() => setSkills(skills.filter((item) => item !== skill))} aria-label={t("delete")} style={{ display: "flex" }} className="secondary">
-                        <X size={12} strokeWidth={3} />
-                      </button>
+                      <GlassIconButton className="gp-chip-x gp-flat" size={24} icon={<X strokeWidth={3} />} onClick={() => setSkills(skills.filter((item) => item !== skill))} aria-label={t("delete")} />
                     </span>
                   ))}
                 </div>
@@ -372,18 +380,14 @@ export function Onboarding() {
       </div>
 
       <div className="row onboarding-nav">
-        {stepIndex > 0 && (
-          <button className="glass center" style={{ width: 52, height: 52, borderRadius: 14, flexShrink: 0 }} onClick={() => go(-1)} aria-label={t("back")}>
-            <ChevronLeft size={22} strokeWidth={2.6} />
-          </button>
-        )}
-        <button className="btn-primary" disabled={!canContinue || saving} onClick={() => void next()}>
+        {stepIndex > 0 && <GlassIconButton className="gp-flat" size={54} icon={<ChevronLeft strokeWidth={2.6} />} onClick={() => go(-1)} aria-label={t("back")} />}
+        <GlassButton variant="filled" className="gp-cta gp-flat" disabled={!canContinue || saving} onClick={() => void next()}>
           {saving ? <Spinner size={20} /> : isLast ? t("onboarding.complete") : t("next")}
-        </button>
+        </GlassButton>
         {step === "games" && (
-          <button className="btn-plain secondary" style={{ fontSize: 14, flexShrink: 0 }} onClick={() => go(1)}>
+          <GlassButton className="gp-cta gp-secondary gp-skip gp-flat" onClick={() => go(1)}>
             {t("skip")}
-          </button>
+          </GlassButton>
         )}
       </div>
 

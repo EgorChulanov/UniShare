@@ -65,6 +65,8 @@ const ru: Dict = {
   "avatar.preset.visor": "Шлем",
 
   "error.invalid_avatar": "Этот аватар нельзя выбрать",
+  // The "+" that adds a typed skill (onboarding, the skills sheet).
+  "skills.add": "Добавить навык",
 };
 
 const en: Dict = {
@@ -131,6 +133,8 @@ const en: Dict = {
   "avatar.preset.visor": "Helmet",
 
   "error.invalid_avatar": "This avatar cannot be picked",
+  // The "+" that adds a typed skill (onboarding, the skills sheet).
+  "skills.add": "Add skill",
 };
 
 const uk: Dict = {
@@ -197,6 +201,8 @@ const uk: Dict = {
   "avatar.preset.visor": "Шолом",
 
   "error.invalid_avatar": "Цей аватар не можна вибрати",
+  // The "+" that adds a typed skill (onboarding, the skills sheet).
+  "skills.add": "Додати навичку",
 };
 
 const be: Dict = {
@@ -263,6 +269,8 @@ const be: Dict = {
   "avatar.preset.visor": "Шлем",
 
   "error.invalid_avatar": "Гэты аватар нельга выбраць",
+  // The "+" that adds a typed skill (onboarding, the skills sheet).
+  "skills.add": "Дадаць навык",
 };
 
 export const avatarStrings: Record<"ru" | "en" | "uk" | "be", Dict> = { ru, en, uk, be };

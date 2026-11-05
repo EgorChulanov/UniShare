@@ -1,13 +1,13 @@
 // Port of UniShare/Features/Profile/SkillsProfileSetupView.swift (four steps).
 import { AnimatePresence, motion } from "framer-motion";
-import { Images, PlusCircle, XCircle } from "lucide-react";
+import { Images, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { LIMITS, SUGGESTED_SKILLS } from "@unishare/shared";
 import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { Sheet, Spinner } from "../components/ui";
+import { GlassButton, GlassIconButton, Sheet, Spinner } from "../components/ui";
 
 const STEPS = 4;
 const MAX_PHOTOS = 6;
@@ -72,9 +72,9 @@ export function SkillsSheet() {
     <Sheet
       title={t("skills.sheet.title")}
       lead={
-        <button className="btn-plain secondary" onClick={pop}>
+        <GlassButton className="gp-secondary gp-flat" onClick={pop}>
           {t("cancel")}
-        </button>
+        </GlassButton>
       }
       trail={
         <span className="step-count" aria-live="polite">
@@ -84,13 +84,13 @@ export function SkillsSheet() {
       footer={
         <div className="row" style={{ gap: 14, padding: "12px 24px calc(var(--safe-bottom) + 24px)", maxWidth: 608, width: "100%", margin: "0 auto" }}>
           {step > 0 && (
-            <button className="btn-secondary" onClick={() => setStep(step - 1)}>
+            <GlassButton className="gp-cta gp-flat" onClick={() => setStep(step - 1)}>
               {t("back")}
-            </button>
+            </GlassButton>
           )}
-          <button className="btn-primary" style={{ flex: 1, borderRadius: 16 }} disabled={!canProceed || saving} onClick={() => (step < STEPS - 1 ? setStep(step + 1) : void save())}>
+          <GlassButton variant="filled" className="gp-cta gp-flat" disabled={!canProceed || saving} onClick={() => (step < STEPS - 1 ? setStep(step + 1) : void save())}>
             {saving ? <Spinner size={20} /> : t(step < STEPS - 1 ? "next" : "save")}
-          </button>
+          </GlassButton>
         </div>
       }
     >
@@ -121,12 +121,13 @@ export function SkillsSheet() {
                     addCustom();
                   }}
                 >
-                  <input className="plain-input grow" value={custom} maxLength={40} onChange={(event) => setCustom(event.target.value)} placeholder={t("skills.setup.custom")} />
+                  <input className="plain-input gp-glass grow" value={custom} maxLength={40} onChange={(event) => setCustom(event.target.value)} placeholder={t("skills.setup.custom")} />
                   <AnimatePresence>
                     {custom.trim().length >= 2 && (
-                      <motion.button type="submit" initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0, opacity: 0 }} style={{ display: "flex", color: "var(--primary)" }} aria-label={t("profile.add.game")}>
-                        <PlusCircle size={28} fill="currentColor" color="var(--bg)" />
-                      </motion.button>
+                      // The wrapper pops in; the glass keeps one size, so it builds one filter.
+                      <motion.span initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0, opacity: 0 }} style={{ display: "flex" }}>
+                        <GlassIconButton type="submit" variant="filled" className="gp-flat" size={40} icon={<Plus strokeWidth={2.8} />} aria-label={t("skills.add")} />
+                      </motion.span>
                     )}
                   </AnimatePresence>
                 </form>
@@ -151,13 +152,14 @@ export function SkillsSheet() {
                     {photos.map((url, index) => (
                       <div key={url} style={{ position: "relative", flexShrink: 0 }}>
                         <img src={url} alt="" style={{ width: 110, height: 110, objectFit: "cover", borderRadius: 12 }} />
-                        <button
-                          style={{ position: "absolute", right: -4, top: -4, color: "#fff", display: "flex", filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.4))" }}
+                        <GlassIconButton
+                          className="gp-remove gp-frost"
+                          data-theme="dark"
+                          size={26}
+                          icon={<X strokeWidth={3} />}
                           onClick={() => setPhotos((current) => current.filter((_, i) => i !== index))}
                           aria-label={t("delete")}
-                        >
-                          <XCircle size={22} fill="rgba(0,0,0,0.35)" />
-                        </button>
+                        />
                       </div>
                     ))}
                   </div>

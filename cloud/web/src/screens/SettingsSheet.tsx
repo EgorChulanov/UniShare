@@ -7,7 +7,7 @@ import { useApp, type ThemeMode } from "../app/store";
 import { api, setToken } from "../lib/api";
 import { LANGUAGES, useI18n, useT, type Language } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { ActionSheet, PROVIDER_COLORS, ProviderIcon, Sheet, Spinner, Toggle } from "../components/ui";
+import { ActionSheet, GlassButton, PROVIDER_COLORS, ProviderIcon, Sheet, Spinner, Toggle } from "../components/ui";
 
 function legalUrl(file: string): string {
   return new URL(`/legal/${file}`, window.location.origin).toString();
@@ -172,9 +172,10 @@ export function SettingsSheet() {
               {identity?.canMessage ? (
                 <Check size={18} strokeWidth={2.6} color="var(--green)" />
               ) : (
-                <button className="btn-plain" style={{ padding: 0 }} onClick={() => void enableNotifications()} disabled={busy === "notifications"}>
-                  {busy === "notifications" ? <Spinner size={16} /> : t("settings.notifications.enable")}
-                </button>
+                <GlassButton small accent className="gs-busy" data-busy={busy === "notifications" || undefined} onClick={() => void enableNotifications()} disabled={busy === "notifications"}>
+                  {t("settings.notifications.enable")}
+                  {busy === "notifications" && <Spinner size={16} />}
+                </GlassButton>
               )}
             </div>
           )}

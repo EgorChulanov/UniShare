@@ -21,7 +21,7 @@ import { api } from "../lib/api";
 import { errorMessage, useI18n, useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
 import { GamePicker, GamePlatformTabs, type GameTab } from "../components/GamePicker";
-import { Avatar, BrandIcon, PlatformMark, SelectedDot, Sheet, Spinner, Toggle, platformColor } from "../components/ui";
+import { Avatar, BrandIcon, GlassButton, GlassIconButton, PlatformMark, SelectedDot, Sheet, Spinner, Toggle, platformColor } from "../components/ui";
 import { subscriptionProgress, tagFor } from "./ProfileScreen";
 
 /** A platform's games, or the wanted games tab after the platform tabs. */
@@ -59,6 +59,20 @@ function normalizeSubscription(subscription: Subscription, recalculateExpiry: bo
   return next;
 }
 
+/**
+ * False while the sheet slides in (its spring settles in about 350ms). The games editor waits for it:
+ * it starts below the fold, and its search field, glass remove buttons and cover grid built during
+ * the slide (on Chromium each new glass size draws a refraction map) made the slide stutter.
+ */
+function useSettled(delay = 420): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), delay);
+    return () => clearTimeout(timer);
+  }, [delay]);
+  return settled;
+}
+
 export function EditProfileSheet() {
   const t = useT();
   const profile = useApp((state) => state.profile)!;
@@ -87,6 +101,7 @@ export function EditProfileSheet() {
   });
   const draft = useEditDraft();
   const [saving, setSaving] = useState(false);
+  const settled = useSettled();
 
   // The profile can change while this sheet is open (another device, a realtime reload): fold
   // games it gained into the draft, so saving this sheet afterwards does not drop them.
@@ -206,28 +221,39 @@ export function EditProfileSheet() {
     <Sheet
       title={t("profile.edit")}
       lead={
-        <button className="btn-plain secondary" onClick={pop}>
+        <GlassButton className="gp-secondary gp-flat" onClick={pop}>
           {t("cancel")}
-        </button>
+        </GlassButton>
       }
       trail={
-        <button className="btn-plain" style={{ fontWeight: 600 }} disabled={saving || !canSave} onClick={save}>
-          {saving ? <Spinner size={18} /> : t("save")}
-        </button>
+        <GlassButton accent className="gp-flat gp-busy" data-busy={saving || undefined} disabled={saving || !canSave} onClick={save}>
+          {t("save")}
+          {saving && <Spinner size={18} />}
+        </GlassButton>
       }
     >
       <div className="container col edit-profile">
         <div className="edit-avatar">
           <span className="glow" aria-hidden />
-          <button className="pic" onClick={() => push({ type: "avatar" })} aria-label={t("profile.change.avatar")}>
-            <Avatar url={profile.avatarUrl} size={104} />
-            <span className="camera">
-              <Camera size={15} strokeWidth={2.4} />
-            </span>
-          </button>
-          <button className="capsule-btn change" onClick={() => push({ type: "avatar" })}>
-            <ImageIcon size={13} strokeWidth={2.6} /> {t("profile.change.avatar")}
-          </button>
+          <span className="gp-pic">
+            <button className="pic" onClick={() => push({ type: "avatar" })} aria-label={t("profile.change.avatar")}>
+              <Avatar url={profile.avatarUrl} size={104} />
+            </button>
+            {/* The photo's own button already says this: the badge only adds a bigger target to tap. */}
+            <GlassIconButton
+              className="gp-camera gp-flat"
+              size={36}
+              variant="filled"
+              icon={<Camera strokeWidth={2.4} />}
+              onClick={() => push({ type: "avatar" })}
+              aria-label={t("profile.change.avatar")}
+              aria-hidden
+              tabIndex={-1}
+            />
+          </span>
+          <GlassButton small accent className="gp-flat" icon={<ImageIcon strokeWidth={2.6} />} onClick={() => push({ type: "avatar" })}>
+            {t("profile.change.avatar")}
+          </GlassButton>
         </div>
 
         <EditField title={t("edit.about")}>
@@ -289,6 +315,7 @@ export function EditProfileSheet() {
             <div className="col" style={{ gap: 14 }}>
               {/* Above the tabs, so it is there whichever tab is open; the import adds Steam itself if needed. */}
               {steamImport && (
+                // A row of the content, so the sheet's own material (and its press) rather than glass.
                 <button className="steam-import-row" onClick={() => push({ type: "steamImport" })}>
                   <span className="mark">
                     <BrandIcon file="steam.svg" size={20} />
@@ -301,13 +328,17 @@ export function EditProfileSheet() {
                 </button>
               )}
               <GamePlatformTabs tabs={tabs} active={gamesTab} onChange={(id) => useEditDraft.setState({ active: id })} label={t("profile.games")} />
-              <GamePicker
-                key={gamesTab}
-                selected={gamesTab === "wanted" ? draft.wanted : (draft.games[gamesTab] ?? [])}
-                limit={gamesTab === "wanted" ? LIMITS.wantedGames : LIMITS.gamesPerPlatform}
-                chipColor={gamesTab === "wanted" ? "var(--primary)" : platformColor(gamesTab)}
-                onToggle={(tag) => toggleGame(tag, gamesTab)}
-              />
+              {settled ? (
+                <GamePicker
+                  key={gamesTab}
+                  selected={gamesTab === "wanted" ? draft.wanted : (draft.games[gamesTab] ?? [])}
+                  limit={gamesTab === "wanted" ? LIMITS.wantedGames : LIMITS.gamesPerPlatform}
+                  chipColor={gamesTab === "wanted" ? "var(--primary)" : platformColor(gamesTab)}
+                  onToggle={(tag) => toggleGame(tag, gamesTab)}
+                />
+              ) : (
+                <div className="gp-picker-pending" aria-hidden />
+              )}
             </div>
           </EditField>
         )}
@@ -435,14 +466,14 @@ export function SubscriptionEditorSheet({ name }: { name: string }) {
     <Sheet
       title={t("subscription.edit")}
       lead={
-        <button className="btn-plain secondary" onClick={pop}>
+        <GlassButton className="gp-secondary gp-flat" onClick={pop}>
           {t("cancel")}
-        </button>
+        </GlassButton>
       }
       trail={
-        <button className="btn-plain" style={{ fontWeight: 600 }} onClick={save}>
+        <GlassButton accent className="gp-flat" onClick={save}>
           {t("save")}
-        </button>
+        </GlassButton>
       }
     >
       <div className="container form">
@@ -513,10 +544,10 @@ export function SubscriptionEditorSheet({ name }: { name: string }) {
           </>
         )}
 
-        <div className="group" style={{ marginTop: 34 }}>
-          <button className="group-row destructive" onClick={remove}>
+        <div className="gp-form-action">
+          <GlassButton destructive className="gp-wide gp-flat" onClick={remove}>
             {t("subscription.remove")}
-          </button>
+          </GlassButton>
         </div>
       </div>
     </Sheet>

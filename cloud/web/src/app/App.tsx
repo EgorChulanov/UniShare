@@ -1,10 +1,11 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { TabBar as GlassTabBar } from "glisse";
 import { MessageCircle, Search } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { resolvedTheme, useApp, useUnreadCount, type Overlay, type Tab } from "./store";
 import { platform } from "../platform/platform";
 import { useT } from "../i18n/i18n";
-import { Avatar, BrandBackground, CardStackIcon, Spinner, Toasts } from "../components/ui";
+import { Avatar, BrandBackground, CardStackIcon, GlassIconButton, Spinner, Toasts } from "../components/ui";
 import { Landing, AuthErrorScreen } from "../screens/Landing";
 import { Onboarding } from "../screens/Onboarding";
 import { Greeting } from "../screens/Greeting";
@@ -167,7 +168,41 @@ function OverlayView({ overlay }: { overlay: Overlay }) {
   }
 }
 
-/** TabBarView.swift: Liquid Glass capsule with feed / chats / profile, plus the search button. */
+/** Where the bar docks under the chat list (global.css, glass-nav.css). */
+const DOCKS = "(min-width: 1000px)";
+
+/**
+ * glisse draws a tab that has an `href` through its `link` component. Every tab gets one (its id),
+ * and this renders it as a link-free anchor that acts as a button: the tabs stay buttons in the Tab
+ * order marked with aria-current, as before, instead of glisse's tablist. glisse leaves the arrow
+ * keys alone on an anchor, so ← / → still reach the feed's pass / like after a tab was clicked or
+ * focused, as with the old buttons; Enter and Space press it, as they press a button.
+ */
+function TabLink({ href: _href, onKeyDown, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
+  return (
+    <a
+      {...props}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        if (!event.repeat) event.currentTarget.click();
+      }}
+    />
+  );
+}
+
+/**
+ * TabBarView.swift on glisse: a Liquid Glass bar with icon-only feed / chats / profile tabs, whose
+ * selection is a lens that springs between them, follows a drag and lifts while held, plus the
+ * round glass search button. Collapsed (scrolling, or searching) the bar folds into one glass circle
+ * for the shown tab. Both stay mounted and fade on the glass itself (glass-nav.css): opacity on an
+ * ancestor would cut the glass off from what is behind it, and resizing it would build a new SVG
+ * filter for every in-between width. At rest the glass is frosted; it bends what is behind it only
+ * while held (glass-nav.css), as a refracting backdrop is redrawn on every frame anything moves.
+ */
 function TabBar() {
   const t = useT();
   const tab = useApp((state) => state.tab);
@@ -178,63 +213,95 @@ function TabBar() {
   const setTab = useApp((state) => state.setTab);
   const profile = useApp((state) => state.profile);
   const unread = useUnreadCount();
-  const items: { id: Exclude<Tab, "search">; label: string; icon: ReactNode }[] = [
-    { id: "feed", label: t("tab.feed"), icon: <CardStackIcon /> },
-    { id: "chats", label: t("tab.chats"), icon: <MessageCircle size={27} strokeWidth={1.6} fill="currentColor" /> },
-    {
-      id: "profile",
-      label: t("tab.profile"),
-      icon: (
-        <span className="tab-avatar">
-          <Avatar url={profile?.avatarUrl} size={32} />
-        </span>
-      ),
-    },
-  ];
+  // Not part of the tab's name, as before (the old tabs were named by aria-label alone).
+  const badge = unread > 0 && (
+    <span className="badge red" aria-hidden>
+      {unread > 99 ? "99+" : unread}
+    </span>
+  );
+  // Icons sit in a span so glisse's 26px rule for a tab's own <svg> leaves our sizes alone.
+  const glyph = (id: Exclude<Tab, "search">, withBadge = false): ReactNode =>
+    id === "feed" ? (
+      <span className="tab-glyph">
+        <CardStackIcon />
+      </span>
+    ) : id === "chats" ? (
+      <span className="tab-glyph">
+        <MessageCircle size={27} strokeWidth={1.6} fill="currentColor" />
+        {withBadge && badge}
+      </span>
+    ) : (
+      <span className="tab-glyph tab-avatar">
+        <Avatar url={profile?.avatarUrl} size={32} />
+      </span>
+    );
+  const labels = { feed: t("tab.feed"), chats: t("tab.chats"), profile: t("tab.profile") };
+  // The label is the tab's accessible name; glass-nav.css hides it, as the tabs are icon-only.
+  const items = (["feed", "chats", "profile"] as const).map((id) => ({ value: id, href: id, label: labels[id], icon: glyph(id) }));
   // iOS 26: while searching, the tabs shrink into one button for the last tab.
   const searching = tab === "search";
   const isCollapsed = collapsed || searching;
   const shown = searching ? lastTab : tab;
+  // On desktop the bar narrows to dock under the chat list (glass-nav.css). The glass takes its new
+  // width at once (a resized glass is a new SVG filter), so its slot does too rather than spring.
+  const docked = tab === "chats";
+  const slot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = slot.current;
+    if (!element || !window.matchMedia(DOCKS).matches) return;
+    element.style.transition = "none";
+    const frame = requestAnimationFrame(() => element.style.removeProperty("transition"));
+    return () => cancelAnimationFrame(frame);
+  }, [docked]);
 
   return (
     <AnimatePresence>
       {!hidden && (
         <motion.nav
           className={`tabbar-wrap ${tab === "search" ? "searching" : ""} ${tab === "chats" ? "chats" : ""}`}
-          aria-label="Navigation"
-          initial={{ y: 120, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 120, opacity: 0 }}
+          aria-label={t("tab.navigation")}
+          // Slides only: fading it would leave the glass without a backdrop until it is opaque.
+          initial={{ y: 140 }}
+          animate={{ y: 0 }}
+          exit={{ y: 140 }}
           transition={{ type: "spring", stiffness: 380, damping: 34 }}
         >
-          <div
-            className={`tabbar liquid ${isCollapsed ? "collapsed" : ""} ${searching ? "searching" : ""}`}
-            onClick={() => {
-              if (searching) setTab(lastTab);
-              else if (isCollapsed) useApp.setState({ tabBarCollapsed: false });
-            }}
-          >
-            {items.map((item) => (
-              <button
-                key={item.id}
-                className={`tab ${shown === item.id ? "active" : ""}`}
-                aria-label={item.label}
-                aria-current={tab === item.id}
-                onClick={(event) => {
-                  if (isCollapsed) return;
-                  event.stopPropagation();
-                  setTab(item.id);
+          <div ref={slot} className={`g-tab-slot ${isCollapsed ? "collapsed" : ""}`}>
+            <div className="g-tab-full" inert={isCollapsed}>
+              <GlassTabBar className="g-tabbar" items={items} value={shown} onValueChange={(value) => setTab(value as Tab)} link={TabLink} role={undefined} />
+              {/* Over the bar rather than in the chats glyph: glisse draws the selected tab as a
+                  clipped, tinted copy under the selection's veil, which would cut and pale it. */}
+              {badge && <span className="g-tab-badge">{badge}</span>}
+            </div>
+            <div className="g-tab-mini-wrap" inert={!isCollapsed}>
+              <GlassIconButton
+                size={64}
+                className="g-tab-mini"
+                icon={
+                  <>
+                    {!searching && <span className="g-tab-mini-pill" />}
+                    {glyph(shown, true)}
+                  </>
+                }
+                tint={searching ? undefined : "var(--tab-tint)"}
+                aria-label={labels[shown]}
+                aria-current={tab === shown}
+                onClick={() => {
+                  if (searching) setTab(lastTab);
+                  else useApp.setState({ tabBarCollapsed: false });
                 }}
-              >
-                {shown === item.id && !searching && <motion.span layoutId="tab-pill" className="tab-pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-                {item.icon}
-                {item.id === "chats" && unread > 0 && <span className="badge red">{unread > 99 ? "99+" : unread}</span>}
-              </button>
-            ))}
+              />
+            </div>
           </div>
-          <button className={`search-fab liquid ${tab === "search" ? "active" : ""}`} aria-label={t("search")} onClick={() => setTab("search")}>
-            <Search size={26} strokeWidth={2.6} />
-          </button>
+          <GlassIconButton
+            size={64}
+            className="g-search-fab"
+            icon={<Search strokeWidth={2.6} />}
+            style={{ ["--g-icon" as string]: "26px" }}
+            tint={searching ? "var(--tab-tint)" : undefined}
+            aria-label={t("search")}
+            onClick={() => setTab("search")}
+          />
         </motion.nav>
       )}
     </AnimatePresence>

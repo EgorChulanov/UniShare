@@ -29,6 +29,9 @@ export const redesignStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "landing.legal.inline": "Продолжая, вы принимаете {terms} и {privacy}.",
     "landing.legal.terms": "Правила",
     "landing.legal.privacy": "Политику конфиденциальности",
+    "tab.navigation": "Навигация",
+    "story.previous": "Предыдущая история",
+    "story.next": "Следующая история",
   },
   en: {
     "feed.segment.teammates": "Exchange",
@@ -54,6 +57,9 @@ export const redesignStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "landing.legal.inline": "By continuing you accept the {terms} and {privacy}.",
     "landing.legal.terms": "Terms",
     "landing.legal.privacy": "Privacy Policy",
+    "tab.navigation": "Navigation",
+    "story.previous": "Previous story",
+    "story.next": "Next story",
   },
   uk: {
     "feed.segment.teammates": "Обмін",
@@ -80,6 +86,9 @@ export const redesignStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "landing.legal.inline": "Продовжуючи, ви приймаєте {terms} та {privacy}.",
     "landing.legal.terms": "Правила",
     "landing.legal.privacy": "Політику конфіденційності",
+    "tab.navigation": "Навігація",
+    "story.previous": "Попередня історія",
+    "story.next": "Наступна історія",
   },
   be: {
     "feed.segment.teammates": "Абмен",
@@ -109,5 +118,8 @@ export const redesignStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "landing.legal.inline": "Працягваючы, вы прымаеце {terms} і {privacy}.",
     "landing.legal.terms": "Правілы",
     "landing.legal.privacy": "Палітыку прыватнасці",
+    "tab.navigation": "Навігацыя",
+    "story.previous": "Папярэдняя гісторыя",
+    "story.next": "Наступная гісторыя",
   },
 };

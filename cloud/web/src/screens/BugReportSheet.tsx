@@ -8,7 +8,7 @@ import { useApp } from "../app/store";
 import { api, compressImage } from "../lib/api";
 import { useI18n, useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { Sheet, Spinner } from "../components/ui";
+import { GlassButton, GlassIconButton, Sheet, Spinner } from "../components/ui";
 
 /** Package version plus the hash of the built bundle, which tells deployments apart. */
 function appVersion(): string {
@@ -111,14 +111,15 @@ export function BugReportSheet() {
     <Sheet
       title={t("bug.title")}
       lead={
-        <button className="btn-plain secondary" onClick={pop}>
+        <GlassButton className="gs-secondary" onClick={pop}>
           {t("cancel")}
-        </button>
+        </GlassButton>
       }
       trail={
-        <button className="btn-plain" disabled={!ready} onClick={() => void submit()}>
-          {busy ? <Spinner size={16} /> : t("bug.send")}
-        </button>
+        <GlassButton accent className="gs-busy" data-busy={busy || undefined} disabled={!ready} onClick={() => void submit()}>
+          {t("bug.send")}
+          {busy && <Spinner size={16} />}
+        </GlassButton>
       }
     >
       <div className="container form bug-sheet">
@@ -145,9 +146,10 @@ export function BugReportSheet() {
         {shot ? (
           <div className="bug-shot">
             <img src={shot.preview} alt="" />
-            <button className="bug-shot-remove" onClick={() => setShot(null)} aria-label={t("bug.screenshot.remove")}>
-              <X size={14} strokeWidth={3} />
-            </button>
+            {/* Dark glass in both themes: it sits on the screenshot. */}
+            <span className="gs-shot-remove" data-theme="dark">
+              <GlassIconButton size={30} icon={<X strokeWidth={3} />} onClick={() => setShot(null)} aria-label={t("bug.screenshot.remove")} />
+            </span>
           </div>
         ) : (
           <button className="bug-attach" onClick={() => fileInput.current?.click()} disabled={preparing}>

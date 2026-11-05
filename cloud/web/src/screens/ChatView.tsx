@@ -1,14 +1,15 @@
 // Port of UniShare/Features/Chat/ChatView.swift.
 import { AnimatePresence, motion, useIsPresent } from "framer-motion";
-import { ArrowUp, BadgeCheck, CheckCircle2, ChevronLeft, ChevronRight, Clock, Ellipsis, Flag, Images, ShieldCheck, Trash2, UserX } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type UIEvent } from "react";
-import type { ChatDetails, ChatMessage } from "@unishare/shared";
+import { ArrowUp, BadgeCheck, CheckCircle2, ChevronLeft, ChevronRight, Clock, Flag, Images, ShieldCheck, Trash2, UserX } from "lucide-react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ComponentProps, type KeyboardEvent, type UIEvent } from "react";
+import type { MenuEntry } from "glisse";
+import type { ChatDetails, ChatMessage, DirectContact } from "@unishare/shared";
 import { useApp } from "../app/store";
 import { ApiError, api, compressImage, mediaUrl } from "../lib/api";
 import { realtime } from "../lib/realtime";
 import { platform } from "../platform/platform";
 import { errorMessage, useI18n, useT } from "../i18n/i18n";
-import { ActionSheet, Avatar, PROVIDER_COLORS, ProviderIcon, SelectedDot, Spinner, useEscape } from "../components/ui";
+import { ActionSheet, Avatar, GlassIconButton, GlassMenu, PROVIDER_COLORS, ProviderIcon, SelectedDot, Spinner, useEscape } from "../components/ui";
 
 const PAGE_SIZE = 50;
 const TYPING_INTERVAL = 2500;
@@ -58,7 +59,6 @@ export function ChatView({ chatId, embedded, onClose }: { chatId: string; embedd
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [pending, setPending] = useState<Set<string>>(() => new Set());
-  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
@@ -75,9 +75,8 @@ export function ChatView({ chatId, embedded, onClose }: { chatId: string; embedd
   const partner = details?.partner ?? summary?.partner ?? null;
   const close = useCallback(() => onClose?.(), [onClose]);
 
-  // Escape closes the photo or the menu, not the whole chat (the action sheets handle it themselves).
+  // Escape closes the photo, not the whole chat (the menu and the action sheets handle it themselves).
   useEscape(() => setLightbox(null), lightbox !== null);
-  useEscape(() => setMenuOpen(false), menuOpen);
 
   // The chat left the list while open (blocked from the partner's profile, deleted elsewhere): close it.
   // Retried whenever the overlay stack changes, since a covered chat closes once it is on top again.
@@ -278,6 +277,12 @@ export function ChatView({ chatId, embedded, onClose }: { chatId: string; embedd
     }
   };
 
+  // The glass buttons re-measure on every render, so they get callbacks that outlive a keystroke.
+  const sendLatest = useRef(sendText);
+  sendLatest.current = sendText;
+  const onSend = useCallback(() => void sendLatest.current(), []);
+  const pickImage = useCallback(() => fileRef.current?.click(), []);
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const desktop = window.matchMedia("(pointer: fine)").matches;
     if (event.key === "Enter" && !event.shiftKey && desktop && !event.nativeEvent.isComposing) {
@@ -286,9 +291,14 @@ export function ChatView({ chatId, embedded, onClose }: { chatId: string; embedd
     }
   };
 
-  const openProfile = () => {
+  const openProfile = useCallback(() => {
     if (partner) useApp.getState().push({ type: "profile", uid: partner.uid, card: partner });
-  };
+  }, [partner]);
+  const report = useCallback(() => {
+    if (partner) useApp.getState().push({ type: "report", uid: partner.uid, username: partner.username });
+  }, [partner]);
+  const askBlock = useCallback(() => setConfirmBlock(true), []);
+  const askDelete = useCallback(() => setConfirmDelete(true), []);
 
   const block = async () => {
     setConfirmBlock(false);
@@ -319,88 +329,18 @@ export function ChatView({ chatId, embedded, onClose }: { chatId: string; embedd
 
   return (
     <div className="col" style={{ flex: 1, minHeight: 0, height: "100%", width: "100%" }}>
-      <header className={`nav-header chat-nav${embedded ? " embedded" : ""}`}>
-        <div className="lead">
-          {!embedded && (
-            <button className="close-btn" onClick={close} aria-label={t("chat.back")}>
-              <ChevronLeft size={24} strokeWidth={2.6} />
-            </button>
-          )}
-        </div>
-        <button className="principal" onClick={openProfile} disabled={!partner}>
-          <Avatar url={partner?.avatarUrl} size={36} />
-          <span className="col" style={{ minWidth: 0, alignItems: "flex-start", gap: 1 }}>
-            <span className="ellipsis" style={{ fontSize: 17, fontWeight: 700, maxWidth: "100%" }}>
-              {partner?.username ?? ""}
-            </span>
-            <span style={{ fontSize: 13, fontWeight: 600, color: isTyping ? "var(--accent-text)" : partner?.isOnline ? "var(--green)" : "var(--text-2)" }}>{status}</span>
-          </span>
-        </button>
-        <div className="trail" style={{ position: "relative" }}>
-          <button className="close-btn" onClick={() => setMenuOpen((open) => !open)} aria-label={t("chat.more")} aria-expanded={menuOpen}>
-            <Ellipsis size={20} strokeWidth={2.6} color="var(--accent-text)" />
-          </button>
-          <AnimatePresence>
-            {menuOpen && (
-              <>
-                <div style={{ position: "fixed", inset: 0, zIndex: 4 }} onClick={() => setMenuOpen(false)} />
-                <motion.div
-                  className="menu-pop material"
-                  style={{ transformOrigin: "top right" }}
-                  initial={{ opacity: 0, scale: 0.6 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.8 }}
-                  transition={{ type: "spring", stiffness: 520, damping: 34 }}
-                >
-                  {details?.contacts.map((contact) => (
-                    <button
-                      key={contact.provider}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        platform.openLink(contact.url);
-                      }}
-                    >
-                      {t(contact.provider === "telegram" ? "chat.contact.telegram" : "chat.contact.vk")}
-                      <span className="platform-badge" style={{ width: 22, height: 22, background: PROVIDER_COLORS[contact.provider], color: "#fff" }}>
-                        <ProviderIcon provider={contact.provider} size={12} />
-                      </span>
-                    </button>
-                  ))}
-                  {partner && (
-                    <button
-                      className="destructive"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        useApp.getState().push({ type: "report", uid: partner.uid, username: partner.username });
-                      }}
-                    >
-                      {t("chat.report")} <Flag size={18} />
-                    </button>
-                  )}
-                  <button
-                    className="destructive"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setConfirmBlock(true);
-                    }}
-                  >
-                    {t("chat.block")} <UserX size={18} />
-                  </button>
-                  <button
-                    className="destructive"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setConfirmDelete(true);
-                    }}
-                  >
-                    {t("chat.delete")} <Trash2 size={18} />
-                  </button>
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
-        </div>
-      </header>
+      <ChatHeader
+        partner={partner}
+        status={status}
+        statusColor={isTyping ? "var(--accent-text)" : partner?.isOnline ? "var(--green)" : "var(--text-2)"}
+        contacts={details?.contacts}
+        embedded={embedded}
+        onBack={close}
+        onOpenProfile={openProfile}
+        onReport={report}
+        onBlock={askBlock}
+        onDelete={askDelete}
+      />
 
       <div className="messages" ref={listRef} onScroll={onScroll}>
         <div className="safety" style={{ marginBottom: 4 }}>
@@ -451,13 +391,9 @@ export function ChatView({ chatId, embedded, onClose }: { chatId: string; embedd
 
       <div className="input-bar">
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={sendImage} />
-        <button className="close-btn" style={{ color: "var(--accent-text)" }} onClick={() => fileRef.current?.click()} disabled={sending} aria-label={t("chat.attach")}>
-          {sending ? <Spinner size={18} /> : <Images size={21} />}
-        </button>
+        <AttachButton busy={sending} onClick={pickImage} />
         <textarea ref={textareaRef} rows={1} value={text} maxLength={1000} placeholder={t("chat.placeholder")} onChange={onChange} onKeyDown={onKeyDown} enterKeyHint="send" />
-        <button className={`send-btn ${text.trim() ? "ready" : ""}`} onClick={() => void sendText()} disabled={!text.trim()} aria-label={t("chat.send")}>
-          <ArrowUp size={17} strokeWidth={3} />
-        </button>
+        <SendButton ready={Boolean(text.trim())} onClick={onSend} />
       </div>
 
       {lightbox && (
@@ -489,3 +425,152 @@ export function ChatView({ chatId, embedded, onClose }: { chatId: string; embedd
     </div>
   );
 }
+
+/**
+ * Back, the partner and the glass "more" menu. Memoised, like the composer buttons below: glass
+ * measures itself on every render, and the chat renders on every keystroke and message.
+ */
+const ChatHeader = memo(function ChatHeader({
+  partner,
+  status,
+  statusColor,
+  contacts,
+  embedded,
+  onBack,
+  onOpenProfile,
+  onReport,
+  onBlock,
+  onDelete,
+}: {
+  partner: ChatDetails["partner"] | null;
+  status: string;
+  statusColor: string;
+  contacts?: DirectContact[];
+  embedded?: boolean;
+  onBack(): void;
+  onOpenProfile(): void;
+  onReport(): void;
+  onBlock(): void;
+  onDelete(): void;
+}) {
+  const t = useT();
+  const items: MenuEntry[] = [
+    ...(contacts ?? []).map((contact) => ({
+      label: t(contact.provider === "telegram" ? "chat.contact.telegram" : "chat.contact.vk"),
+      icon: (
+        <span className="platform-badge gs-menu-badge" style={{ background: PROVIDER_COLORS[contact.provider] }}>
+          <ProviderIcon provider={contact.provider} size={12} />
+        </span>
+      ),
+      onSelect: () => platform.openLink(contact.url),
+    })),
+    ...(contacts?.length ? (["separator"] as const) : []),
+    ...(partner ? [{ label: t("chat.report"), icon: <Flag />, destructive: true, onSelect: onReport }] : []),
+    { label: t("chat.block"), icon: <UserX />, destructive: true, onSelect: onBlock },
+    { label: t("chat.delete"), icon: <Trash2 />, destructive: true, onSelect: onDelete },
+  ];
+  return (
+    <header className={`nav-header chat-nav${embedded ? " embedded" : ""}`}>
+      <div className="lead">{!embedded && <GlassIconButton icon={<ChevronLeft strokeWidth={2.6} />} onClick={onBack} aria-label={t("chat.back")} />}</div>
+      <button className="principal" onClick={onOpenProfile} disabled={!partner}>
+        <Avatar url={partner?.avatarUrl} size={36} />
+        <span className="col" style={{ minWidth: 0, alignItems: "flex-start", gap: 1 }}>
+          <span className="ellipsis" style={{ fontSize: 17, fontWeight: 700, maxWidth: "100%" }}>
+            {partner?.username ?? ""}
+          </span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: statusColor }}>{status}</span>
+        </span>
+      </button>
+      <div className="trail">
+        <GuardedMenu accent items={items} aria-label={t("chat.more")} />
+      </div>
+    </header>
+  );
+});
+
+/**
+ * GlassMenu that keeps a tap to itself, as our menus always did. glisse closes its card on a press
+ * outside it and picks an item on the press's release, but lets the tap's click through: dismissing
+ * the menu would also open the partner's profile, focus the composer or close the sheet, and on a
+ * phone the click of a chosen item would land on what the item opened under the finger (the block
+ * confirmation's backdrop, which cancels it). So a clear layer lies just under the card (z-index 10
+ * in glisse) while the menu is open, and a press while it is open holds the layer and swallows the
+ * press's click, wherever it lands.
+ */
+export function GuardedMenu(props: ComponentProps<typeof GlassMenu>) {
+  const host = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const letGo = useRef<(() => void) | null>(null);
+  // The menu keeps its open state to itself; its trigger's aria-expanded shows it.
+  useEffect(() => {
+    const trigger = host.current?.querySelector(".lg-menu > .lg-button");
+    if (!trigger) return;
+    const observer = new MutationObserver(() => setOpen(trigger.getAttribute("aria-expanded") === "true"));
+    observer.observe(trigger, { attributes: true, attributeFilter: ["aria-expanded"] });
+    return () => observer.disconnect();
+  }, []);
+  // On the window, which hears a press before glisse's capturing listener on the document closes the
+  // menu (that re-render would drop the layer before React heard of the press).
+  useEffect(() => {
+    if (!open) return;
+    const down = (event: PointerEvent) => {
+      // Any press but on the trigger (under the card anyway): on the layer, on the card, or on what the
+      // layer cannot cover, such as the backdrop beside a sheet that is a dialog on a wide screen.
+      if (host.current?.querySelector(".lg-menu > .lg-button")?.contains(event.target as Node)) return;
+      letGo.current?.();
+      let timer = 0;
+      // glisse picks the item with a synthetic click, and a keyboard press gives no pointer down.
+      const click = (next: MouseEvent) => {
+        if (!next.isTrusted) return;
+        next.stopPropagation();
+        next.preventDefault();
+        release();
+      };
+      // A press that ends without a click (dragged away, scrubbed) lets go a moment later, or at the next press.
+      const up = () => {
+        timer = window.setTimeout(release, 500);
+        window.addEventListener("pointerdown", release, true);
+      };
+      const release = () => {
+        window.clearTimeout(timer);
+        window.removeEventListener("click", click, true);
+        window.removeEventListener("pointerup", up, true);
+        window.removeEventListener("pointercancel", release, true);
+        window.removeEventListener("pointerdown", release, true);
+        letGo.current = null;
+        setPressed(false);
+      };
+      window.addEventListener("click", click, true);
+      window.addEventListener("pointerup", up, true);
+      window.addEventListener("pointercancel", release, true);
+      letGo.current = release;
+      setPressed(true);
+    };
+    window.addEventListener("pointerdown", down, true);
+    return () => window.removeEventListener("pointerdown", down, true);
+  }, [open]);
+  useEffect(() => () => letGo.current?.(), []);
+  return (
+    <span ref={host} className="gs-menu">
+      {(open || pressed) && <div className="gs-menu-scrim" aria-hidden />}
+      <GlassMenu {...props} />
+    </span>
+  );
+}
+
+/** Glass circle for a photo; the spinner stays at full strength while the upload runs. */
+const AttachButton = memo(function AttachButton({ busy, onClick }: { busy: boolean; onClick(): void }) {
+  const t = useT();
+  return <GlassIconButton className="gs-attach" accent icon={busy ? <Spinner size={18} /> : <Images />} onClick={onClick} disabled={busy} aria-label={t("chat.attach")} />;
+});
+
+/** The accent send button; its wrapper folds it away while the field is empty, so the glass itself never changes size. */
+const SendButton = memo(function SendButton({ ready, onClick }: { ready: boolean; onClick(): void }) {
+  const t = useT();
+  return (
+    <span className="gs-send" data-ready={ready || undefined}>
+      <GlassIconButton variant="filled" icon={<ArrowUp strokeWidth={2.8} />} onClick={onClick} disabled={!ready} aria-label={t("chat.send")} />
+    </span>
+  );
+});

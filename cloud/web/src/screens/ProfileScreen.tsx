@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { normalizeGameName, subscriptionService, type DiscoveryKind, type GameTag, type MyProfile, type Subscription } from "@unishare/shared";
 import { collapseOnScroll, useApp } from "../app/store";
 import { useI18n, useT } from "../i18n/i18n";
-import { Avatar, BrandIcon, PlatformBadgeRow } from "../components/ui";
+import { Avatar, BrandIcon, GlassButton, GlassIconButton, PlatformBadgeRow } from "../components/ui";
 import { ProfileCardFace, type CardFaceData } from "../components/ProfileCardFace";
 
 export function tagFor(profile: Pick<MyProfile, "gameMetadata">, name: string): GameTag {
@@ -41,17 +41,14 @@ function ProfileHero({ profile }: { profile: MyProfile }) {
   const gameCount = new Set([...profile.games, ...Object.values(profile.platformGames).flat()].map((name) => normalizeGameName(name ?? ""))).size;
   return (
     <header className="profile-hero">
-      <button className="hero-settings liquid" onClick={() => push({ type: "settings" })} aria-label={t("profile.settings")}>
-        <Settings size={20} strokeWidth={2.2} />
-      </button>
+      {/* The hero is violet in both themes, so its glass is the dark one (data-theme). */}
+      <GlassIconButton className="gp-hero-gear gp-frost" data-theme="dark" icon={<Settings strokeWidth={2.2} />} onClick={() => push({ type: "settings" })} aria-label={t("profile.settings")} />
       <div className="hero-body">
         <div className="profile-avatar">
           <button onClick={pickAvatar} aria-label={t("profile.change.avatar")}>
             <Avatar url={profile.avatarUrl} size={112} />
           </button>
-          <button className="camera" onClick={pickAvatar} aria-label={t("profile.change.avatar")}>
-            <Camera size={15} strokeWidth={2.4} />
-          </button>
+          <GlassIconButton className="gp-camera gp-flat" data-theme="dark" size={36} variant="filled" icon={<Camera strokeWidth={2.4} />} onClick={pickAvatar} aria-label={t("profile.change.avatar")} />
         </div>
         <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
           <div className="row" style={{ gap: 7, minWidth: 0 }}>
@@ -59,9 +56,9 @@ function ProfileHero({ profile }: { profile: MyProfile }) {
             {profile.rating >= 4.5 && <BadgeCheck size={22} fill="#fff" color="var(--primary)" />}
           </div>
           {profile.status && <p className="hero-status clamp-2">{profile.status}</p>}
-          <button className="hero-edit" onClick={edit}>
-            <Pencil size={12} strokeWidth={2.6} /> {t("profile.edit")}
-          </button>
+          <GlassButton small className="gp-hero-edit gp-frost" data-theme="dark" icon={<Pencil strokeWidth={2.6} />} onClick={edit}>
+            {t("profile.edit")}
+          </GlassButton>
         </div>
       </div>
       <div className="hero-stats">
@@ -115,9 +112,15 @@ function ProfileCardPreview({ profile }: { profile: MyProfile }) {
     <section className="col" style={{ gap: 10 }}>
       <div className="row px" style={{ gap: 10 }}>
         <h2 className="section-title grow">{t("profile.card.title")}</h2>
-        <button className="capsule-btn" onClick={() => setKind(other)} aria-label={t("profile.card.switch", t(other === "skills" ? "feed.segment.skills" : "feed.segment.teammates"))}>
-          <RefreshCw size={13} strokeWidth={2.6} /> {t(other === "skills" ? "feed.segment.skills" : "feed.segment.teammates")}
-        </button>
+        <GlassButton
+          small
+          className="gp-card-switch gp-flat"
+          icon={<RefreshCw strokeWidth={2.6} />}
+          onClick={() => setKind(other)}
+          aria-label={t("profile.card.switch", t(other === "skills" ? "feed.segment.skills" : "feed.segment.teammates"))}
+        >
+          {t(other === "skills" ? "feed.segment.skills" : "feed.segment.teammates")}
+        </GlassButton>
       </div>
       <p className="card-hint secondary px">{t(hint)}</p>
       <AnimatePresence mode="wait" initial={false}>

@@ -7,7 +7,7 @@ import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { SelectedDot, Sheet, Spinner } from "../components/ui";
+import { GlassButton, SelectedDot, Sheet, Spinner } from "../components/ui";
 
 const ICONS: Record<(typeof REPORT_REASONS)[number]["icon"], ReactNode> = {
   spam: <MessageSquareWarning size={19} />,
@@ -44,15 +44,16 @@ export function ReportSheet({ uid, username }: { uid: string; username: string }
     <Sheet
       title={t("report.title", username)}
       lead={
-        <button className="btn-plain secondary" onClick={pop}>
+        <GlassButton className="gs-secondary" onClick={pop}>
           {t("cancel")}
-        </button>
+        </GlassButton>
       }
       trail={
         sent ? null : (
-          <button className="btn-plain" style={{ fontWeight: 600 }} disabled={!reason || busy} onClick={() => void submit()}>
-            {busy ? <Spinner size={16} /> : t("report.send")}
-          </button>
+          <GlassButton accent className="gs-busy" data-busy={busy || undefined} disabled={!reason || busy} onClick={() => void submit()}>
+            {t("report.send")}
+            {busy && <Spinner size={16} />}
+          </GlassButton>
         )
       }
     >
@@ -63,9 +64,9 @@ export function ReportSheet({ uid, username }: { uid: string; username: string }
           <span className="secondary" style={{ fontSize: 14 }}>
             {t("report.submitted.subtitle")}
           </span>
-          <button className="btn-primary" style={{ width: "auto", height: 44, padding: "0 32px", borderRadius: 999, background: "var(--primary)", fontSize: 15 }} onClick={pop}>
+          <GlassButton variant="filled" className="gs-done gs-flat" onClick={pop}>
             {t("report.done")}
-          </button>
+          </GlassButton>
         </div>
       ) : (
         <div className="container" style={{ paddingBottom: 32 }}>

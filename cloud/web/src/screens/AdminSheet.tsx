@@ -19,7 +19,6 @@ import {
   RefreshCw,
   RotateCcw,
   ScrollText,
-  Search,
   Server,
   ShieldBan,
   ShieldCheck,
@@ -32,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { SegmentedControl } from "glisse";
 import { create } from "zustand";
 import type {
   AdminActionEntry,
@@ -56,7 +56,22 @@ import { useApp, type AdminView } from "../app/store";
 import { ApiError, api, mediaUrl } from "../lib/api";
 import { useI18n, useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { ActionSheet, Avatar, PROVIDER_COLORS, PlatformMark, ProviderIcon, Segmented, Sheet, Spinner, copyText, relativeTime, useEscape } from "../components/ui";
+import {
+  ActionSheet,
+  Avatar,
+  GlassButton,
+  GlassIconButton,
+  PROVIDER_COLORS,
+  PlatformMark,
+  ProviderIcon,
+  SearchInput,
+  Segmented,
+  Sheet,
+  Spinner,
+  copyText,
+  relativeTime,
+  useEscape,
+} from "../components/ui";
 
 type Tab = "overview" | "reports" | "bugs" | "users" | "log";
 
@@ -264,9 +279,9 @@ function Failed({ onRetry }: { onRetry(): void }) {
     <div className="empty admin-empty">
       <TriangleAlert size={40} color="var(--orange)" />
       <h3>{t("admin.load.error")}</h3>
-      <button className="btn-plain" onClick={onRetry}>
+      <GlassButton accent onClick={onRetry}>
         {t("common.retry")}
-      </button>
+      </GlassButton>
     </div>
   );
 }
@@ -290,9 +305,10 @@ function PagedList<T>({ list, empty, children }: { list: Paged<T>; empty: ReactN
       {children(list.items)}
       {list.nextOffset !== null && (
         <div className="admin-more">
-          <button className="btn-plain" disabled={list.busy} onClick={list.loadMore}>
-            {list.busy ? <Spinner size={18} /> : t("admin.more")}
-          </button>
+          <GlassButton accent className="gs-busy" data-busy={list.busy || undefined} disabled={list.busy} onClick={list.loadMore}>
+            {t("admin.more")}
+            {list.busy && <Spinner size={18} />}
+          </GlassButton>
         </div>
       )}
     </>
@@ -355,9 +371,7 @@ function BanForm({
           <ShieldBan size={18} />
         </span>
         <span className="grow title">{t("admin.ban.title")}</span>
-        <button className="icon-circle" onClick={onCancel} aria-label={t("cancel")}>
-          <X size={16} strokeWidth={2.6} />
-        </button>
+        <GlassIconButton size={32} icon={<X strokeWidth={2.6} />} onClick={onCancel} aria-label={t("cancel")} />
       </div>
       <div className="row">
         <Segmented<BanState>
@@ -379,10 +393,16 @@ function BanForm({
         aria-label={t("admin.ban.reason")}
         onChange={(event) => setReason(event.target.value)}
       />
-      <button className="admin-btn danger" disabled={!reason.trim() || busy} onClick={() => onSubmit({ state, reason: reason.trim() })}>
-        {busy ? <Spinner size={18} /> : state === "banned" ? <Ban size={18} /> : <Snowflake size={18} />}
+      <GlassButton
+        className="gs-act gs-flat"
+        variant="filled"
+        destructive
+        icon={busy ? <Spinner size={18} /> : state === "banned" ? <Ban /> : <Snowflake />}
+        disabled={!reason.trim() || busy}
+        onClick={() => onSubmit({ state, reason: reason.trim() })}
+      >
         {t(`admin.ban.confirm.${state}`)}
-      </button>
+      </GlassButton>
     </motion.div>
   );
 }
@@ -729,33 +749,33 @@ function ReportDetail({ initial }: { initial: AdminReport }) {
           </AnimatePresence>
           <div className="admin-actions">
             {canBan && !banOpen && (
-              <button className="admin-btn danger" disabled={Boolean(busy)} onClick={() => setBanOpen(true)}>
-                <Ban size={18} /> {t("admin.report.ban")}
-              </button>
+              <GlassButton className="gs-act gs-flat" variant="filled" destructive icon={<Ban />} disabled={Boolean(busy)} onClick={() => setBanOpen(true)}>
+                {t("admin.report.ban")}
+              </GlassButton>
             )}
             <div className="admin-actions-row">
-              <button className="admin-btn ok" disabled={Boolean(busy)} onClick={() => void act("resolve")}>
-                {busy === "resolve" ? <Spinner size={18} /> : <CircleCheck size={18} />} {t("admin.report.resolve")}
-              </button>
-              <button className="admin-btn" disabled={Boolean(busy)} onClick={() => void act("reject")}>
-                {busy === "reject" ? <Spinner size={18} /> : <CircleX size={18} />} {t("admin.report.reject")}
-              </button>
+              <GlassButton className="gs-act ok" icon={busy === "resolve" ? <Spinner size={18} /> : <CircleCheck />} disabled={Boolean(busy)} onClick={() => void act("resolve")}>
+                {t("admin.report.resolve")}
+              </GlassButton>
+              <GlassButton className="gs-act" icon={busy === "reject" ? <Spinner size={18} /> : <CircleX />} disabled={Boolean(busy)} onClick={() => void act("reject")}>
+                {t("admin.report.reject")}
+              </GlassButton>
             </div>
           </div>
           {subject?.isAdmin && <div className="group-footer">{t("admin.user.protected")}</div>}
         </>
       ) : (
         <div className="admin-actions">
-          <button className="admin-btn" disabled={Boolean(busy)} onClick={() => void act("reopen")}>
-            {busy === "reopen" ? <Spinner size={18} /> : <RotateCcw size={18} />} {t("admin.report.reopen")}
-          </button>
+          <GlassButton className="gs-act" icon={busy === "reopen" ? <Spinner size={18} /> : <RotateCcw />} disabled={Boolean(busy)} onClick={() => void act("reopen")}>
+            {t("admin.report.reopen")}
+          </GlassButton>
         </div>
       )}
       {subject && subject.accountState === "active" && (
         <div className="admin-more">
-          <button className="btn-plain" onClick={() => push({ type: "profile", uid: subject.uid })}>
+          <GlassButton accent onClick={() => push({ type: "profile", uid: subject.uid })}>
             {t("admin.user.openProfile")}
-          </button>
+          </GlassButton>
         </div>
       )}
     </div>
@@ -893,17 +913,17 @@ function BugDetail({ initial }: { initial: AdminBug }) {
       <div className="admin-actions">
         {bug.state === "open" ? (
           <div className="admin-actions-row">
-            <button className="admin-btn ok" disabled={Boolean(busy)} onClick={() => void setState("resolved")}>
-              {busy === "resolved" ? <Spinner size={18} /> : <CircleCheck size={18} />} {t("admin.bug.resolve")}
-            </button>
-            <button className="admin-btn" disabled={Boolean(busy)} onClick={() => void setState("rejected")}>
-              {busy === "rejected" ? <Spinner size={18} /> : <CircleX size={18} />} {t("admin.bug.reject")}
-            </button>
+            <GlassButton className="gs-act ok" icon={busy === "resolved" ? <Spinner size={18} /> : <CircleCheck />} disabled={Boolean(busy)} onClick={() => void setState("resolved")}>
+              {t("admin.bug.resolve")}
+            </GlassButton>
+            <GlassButton className="gs-act" icon={busy === "rejected" ? <Spinner size={18} /> : <CircleX />} disabled={Boolean(busy)} onClick={() => void setState("rejected")}>
+              {t("admin.bug.reject")}
+            </GlassButton>
           </div>
         ) : (
-          <button className="admin-btn" disabled={Boolean(busy)} onClick={() => void setState("open")}>
-            {busy === "open" ? <Spinner size={18} /> : <RotateCcw size={18} />} {t("admin.bug.reopen")}
-          </button>
+          <GlassButton className="gs-act" icon={busy === "open" ? <Spinner size={18} /> : <RotateCcw />} disabled={Boolean(busy)} onClick={() => void setState("open")}>
+            {t("admin.bug.reopen")}
+          </GlassButton>
         )}
       </div>
 
@@ -975,23 +995,16 @@ function UsersTab({ refreshKey }: { refreshKey: number }) {
   const list = usePaged((offset) => api.admin.users(search, filter, offset), [search, filter], refreshKey);
   return (
     <div className="admin-pane">
-      <label className="search-field compact glass admin-search">
-        <Search size={18} strokeWidth={2.4} />
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("admin.users.search")}
-          enterKeyHint="search"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-        />
-        {query && (
-          <button className="icon-circle" style={{ width: 24, height: 24 }} onClick={() => setQuery("")} aria-label={t("common.close")}>
-            <X size={13} strokeWidth={3} />
-          </button>
-        )}
-      </label>
+      <SearchInput
+        className="gs-admin-search"
+        value={query}
+        onChange={setQuery}
+        placeholder={t("admin.users.search")}
+        enterKeyHint="search"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+      />
       <FilterBar<UserFilter>
         id="admin-users-filter"
         value={filter}
@@ -1164,33 +1177,42 @@ function UserDetail({ uid }: { uid: string }) {
 
       <div className="admin-actions">
         {restricted ? (
-          <button className="admin-btn ok" disabled={Boolean(busy)} onClick={() => void run("unban", () => api.admin.unban(uid), t("admin.unban.done"))}>
-            {busy === "unban" ? <Spinner size={18} /> : <Undo2 size={18} />} {t("admin.unban")}
-          </button>
+          <GlassButton
+            className="gs-act ok"
+            icon={busy === "unban" ? <Spinner size={18} /> : <Undo2 />}
+            disabled={Boolean(busy)}
+            onClick={() => void run("unban", () => api.admin.unban(uid), t("admin.unban.done"))}
+          >
+            {t("admin.unban")}
+          </GlassButton>
         ) : (
           !isSelf &&
           !user.isAdmin &&
           !banForm && (
             <div className="admin-actions-row">
-              <button className="admin-btn danger" disabled={Boolean(busy)} onClick={() => setBanForm("banned")}>
-                <Ban size={18} /> {t("admin.user.ban")}
-              </button>
-              <button className="admin-btn warn" disabled={Boolean(busy)} onClick={() => setBanForm("suspended")}>
-                <Snowflake size={18} /> {t("admin.user.suspend")}
-              </button>
+              <GlassButton className="gs-act gs-flat" variant="filled" destructive icon={<Ban />} disabled={Boolean(busy)} onClick={() => setBanForm("banned")}>
+                {t("admin.user.ban")}
+              </GlassButton>
+              <GlassButton className="gs-act warn" icon={<Snowflake />} disabled={Boolean(busy)} onClick={() => setBanForm("suspended")}>
+                {t("admin.user.suspend")}
+              </GlassButton>
             </div>
           )
         )}
         {(user.isAdmin || !restricted) && (
-          <button className="admin-btn" disabled={Boolean(busy)} onClick={() => setConfirmAdmin(true)}>
-            {busy === "admin" ? <Spinner size={18} /> : user.isAdmin ? <ShieldOff size={18} /> : <ShieldCheck size={18} />}
+          <GlassButton
+            className="gs-act"
+            icon={busy === "admin" ? <Spinner size={18} /> : user.isAdmin ? <ShieldOff /> : <ShieldCheck />}
+            disabled={Boolean(busy)}
+            onClick={() => setConfirmAdmin(true)}
+          >
             {user.isAdmin ? t("admin.user.removeAdmin") : t("admin.user.makeAdmin")}
-          </button>
+          </GlassButton>
         )}
         {user.onboardingComplete && !restricted && !isSelf && (
-          <button className="btn-plain" onClick={() => push({ type: "profile", uid })}>
+          <GlassButton accent onClick={() => push({ type: "profile", uid })}>
             {t("admin.user.openProfile")}
-          </button>
+          </GlassButton>
         )}
       </div>
       {user.isAdmin && !isSelf && <div className="group-footer">{t("admin.user.protected")}</div>}
@@ -1347,6 +1369,10 @@ function LogTab({ refreshKey }: { refreshKey: number }) {
 
 // ── Sheet ───────────────────────────────────────────────────────────────────
 
+/**
+ * glisse's segmented control over the five sections, in equal segments stretched to the panel like
+ * Segmented in components/ui; a section with open items carries a red counter on its label.
+ */
 function AdminTabs({ tab, onChange, counts }: { tab: Tab; onChange(tab: Tab): void; counts: { reports: number; bugs: number } }) {
   const t = useT();
   const tabs: { id: Tab; label: string; count?: number }[] = [
@@ -1357,44 +1383,49 @@ function AdminTabs({ tab, onChange, counts }: { tab: Tab; onChange(tab: Tab): vo
     { id: "log", label: t("admin.tab.log") },
   ];
   const ref = useRef<HTMLDivElement>(null);
-  // All five fit on a phone; the row only scrolls (with a fade) when a translation does not.
-  const [overflowing, setOverflowing] = useState(false);
+  const [width, setWidth] = useState(0);
+  // glisse sizes segments by --lg-tab-width: the host is measured before paint.
   useLayoutEffect(() => {
-    const row = ref.current;
-    if (!row || typeof ResizeObserver === "undefined") return;
-    const check = () => setOverflowing(row.scrollWidth > row.clientWidth + 1);
-    check();
-    const observer = new ResizeObserver(check);
-    observer.observe(row);
+    const host = ref.current;
+    if (!host) return;
+    setWidth(host.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setWidth(host.clientWidth));
+    observer.observe(host);
     return () => observer.disconnect();
-  }, [tabs.map((item) => `${item.label}${item.count ?? ""}`).join()]);
-  useEffect(() => {
-    const active = ref.current?.querySelector<HTMLElement>("[aria-selected=true]");
-    active?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
-  }, [tab]);
+  }, []);
+  const segment = width ? Math.floor(width / tabs.length) : 0;
   return (
     <div className="admin-tabs-wrap">
-      <div className="segmented liquid admin-tabs">
-        <div ref={ref} className={`admin-tabs-scroll ${overflowing ? "overflowing" : ""}`} role="tablist">
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              role="tab"
-              aria-selected={tab === item.id}
-              className={`${tab === item.id ? "active" : ""} ${item.count ? "has-count" : ""}`}
-              onClick={() => {
-                if (tab !== item.id) platform.haptic("light");
-                onChange(item.id);
-              }}
-            >
-              {tab === item.id && <motion.span layoutId="admin-tab" className="thumb" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-              <span className="label">
+      {/* Under 66px a segment (a phone up to 360 wide) takes 12px labels and a smaller counter. */}
+      <div ref={ref} className="g-segmented gs-admin-tabs" data-compact={segment && segment < 92 ? "" : undefined} data-tight={segment && segment < 66 ? "" : undefined}>
+        <SegmentedControl
+          aria-label={t("admin.title")}
+          value={tab}
+          items={tabs.map((item) => ({
+            value: item.id,
+            label: (
+              <span className={`gs-tab-label${item.count ? " has-count" : ""}`}>
                 {item.label}
-                {Boolean(item.count) && <span className="count">{item.count! > 99 ? "99+" : item.count}</span>}
+                {Boolean(item.count) && (
+                  // The rail spans the room right of the label: a counter wider than that slides back
+                  // over the label's corner instead of out of its segment (glass-sheets.css).
+                  <span className="gs-tab-rail">
+                    <span className="gs-tab-count">
+                      <span className="gs-sr">, </span>
+                      {item.count! > 99 ? "99+" : item.count}
+                    </span>
+                  </span>
+                )}
               </span>
-            </button>
-          ))}
-        </div>
+            ),
+          }))}
+          onValueChange={(next) => {
+            if (next !== tab) platform.haptic("light");
+            onChange(next as Tab);
+          }}
+          style={segment ? { ["--lg-tab-width" as string]: `${segment}px` } : undefined}
+        />
       </div>
     </div>
   );
@@ -1408,11 +1439,7 @@ function AdminDetailSheet({ view }: { view: AdminView }) {
   return (
     <Sheet
       title={title}
-      lead={
-        <button className="btn-plain" onClick={pop}>
-          <ChevronLeft size={20} strokeWidth={2.6} style={{ marginLeft: -6 }} /> {t("admin.back")}
-        </button>
-      }
+      lead={<GlassIconButton icon={<ChevronLeft strokeWidth={2.6} />} onClick={pop} aria-label={t("admin.back")} />}
       trail={null}
     >
       <div className="container admin-root">
@@ -1485,9 +1512,13 @@ function AdminPanel() {
     <Sheet
       title={t("admin.title")}
       lead={
-        <button className="close-btn" onClick={() => void refresh()} aria-label={t("admin.refresh")} disabled={refreshing}>
-          <RefreshCw size={18} strokeWidth={2.4} className={refreshing ? "admin-spin" : undefined} />
-        </button>
+        // Not disabled while it spins (disabled glass fades): a second press is ignored instead.
+        <GlassIconButton
+          icon={<RefreshCw strokeWidth={2.4} className={refreshing ? "admin-spin" : undefined} />}
+          onClick={() => !refreshing && void refresh()}
+          aria-disabled={refreshing || undefined}
+          aria-label={t("admin.refresh")}
+        />
       }
     >
       <div ref={root} className="container admin-root">

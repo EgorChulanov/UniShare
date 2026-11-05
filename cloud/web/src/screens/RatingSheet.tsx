@@ -6,7 +6,7 @@ import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { Sheet, Spinner } from "../components/ui";
+import { GlassButton, Sheet, Spinner } from "../components/ui";
 
 export function RatingSheet({ chatId, uid, username }: { chatId: string; uid: string; username: string }) {
   const t = useT();
@@ -52,9 +52,9 @@ export function RatingSheet({ chatId, uid, username }: { chatId: string; uid: st
     <Sheet
       detent="medium"
       lead={
-        <button className="btn-plain secondary" onClick={pop}>
+        <GlassButton className="gs-secondary" onClick={pop}>
           {t("skip")}
-        </button>
+        </GlassButton>
       }
       trail={null}
     >
@@ -90,15 +90,17 @@ export function RatingSheet({ chatId, uid, username }: { chatId: string; uid: st
           </label>
           <textarea id="rating-comment" className="textarea" style={{ height: 110 }} maxLength={LIMITS.reviewMax} value={comment} onChange={(event) => setComment(event.target.value)} />
         </div>
-        <button className="btn-primary" style={{ borderRadius: 16 }} disabled={!rating || submitted} onClick={() => void submit()}>
-          {busy ? <Spinner size={20} /> : submitted ? (
-            <>
-              <Check size={18} strokeWidth={3} /> {t("rating.sent")}
-            </>
-          ) : (
-            t("rating.submit")
-          )}
-        </button>
+        <GlassButton
+          variant="filled"
+          className="gs-cta gs-busy"
+          data-busy={busy || undefined}
+          icon={submitted ? <Check strokeWidth={3} /> : undefined}
+          disabled={!rating || submitted}
+          onClick={() => void submit()}
+        >
+          {submitted ? t("rating.sent") : t("rating.submit")}
+          {busy && <Spinner size={20} />}
+        </GlassButton>
       </div>
     </Sheet>
   );

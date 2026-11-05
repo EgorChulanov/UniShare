@@ -9,7 +9,7 @@ import { ApiError, api } from "../lib/api";
 import { useApp } from "../app/store";
 import { platform, type GeoPoint } from "../platform/platform";
 import { useT } from "../i18n/i18n";
-import { Avatar, PlatformBadge, Sheet, useEscape } from "../components/ui";
+import { Avatar, GlassButton, GlassSurface, PlatformBadge, Sheet, useEscape } from "../components/ui";
 
 type Status = "searching" | "received" | "sent";
 
@@ -158,10 +158,10 @@ export function AirShareSheet() {
 
         {started ? (
           <>
-            <div className={`airshare-pill ${status !== "searching" ? "found" : ""}`}>
+            <GlassSurface className={`airshare-pill g-airshare-pill ${status !== "searching" ? "found" : ""}`}>
               <span className="dot" />
               {statusText}
-            </div>
+            </GlassSurface>
             {status === "searching" && (
               <p className="airshare-hint">
                 <Vibrate size={18} strokeWidth={2.2} /> {t("airshare.hold")}
@@ -169,9 +169,9 @@ export function AirShareSheet() {
             )}
           </>
         ) : (
-          <button className="airshare-start" onClick={() => setStarted(true)}>
+          <GlassButton variant="filled" className="g-airshare-start" onClick={() => setStarted(true)}>
             {t("airshare.start")}
-          </button>
+          </GlassButton>
         )}
         {(limited || (noLocation && status === "searching")) && (
           <p className="secondary" style={{ margin: "-14px 32px 0", fontSize: 12, textAlign: "center", position: "relative" }}>
@@ -309,12 +309,12 @@ function AirShareProfileCard({ profile, onDismiss, onLiked }: { profile: Profile
           )}
           <div style={{ flex: 1 }} />
           <div className="row" style={{ gap: 24, width: "100%", padding: "0 24px calc(var(--safe-bottom) + 32px)" }}>
-            <button className="airshare-btn skip" onClick={onDismiss}>
-              <X size={17} strokeWidth={2.8} /> {t("airshare.skip")}
-            </button>
-            <button className="airshare-btn like" onClick={like} disabled={busy}>
-              <Heart size={17} fill="currentColor" /> {t("airshare.like")}
-            </button>
+            <GlassButton destructive className="g-airshare-btn" icon={<X strokeWidth={2.8} />} onClick={onDismiss}>
+              {t("airshare.skip")}
+            </GlassButton>
+            <GlassButton variant="filled" className="g-airshare-btn like" icon={<Heart fill="currentColor" />} onClick={like} disabled={busy}>
+              {t("airshare.like")}
+            </GlassButton>
           </div>
         </div>
       </motion.div>

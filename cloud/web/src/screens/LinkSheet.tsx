@@ -6,7 +6,7 @@ import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { PROVIDER_COLORS, ProviderIcon, Sheet, Spinner, copyText } from "../components/ui";
+import { GlassButton, GlassIconButton, PROVIDER_COLORS, ProviderIcon, Sheet, Spinner, copyText } from "../components/ui";
 
 type Provider = "telegram" | "vk";
 const NAMES: Record<Provider, string> = { telegram: "Telegram", vk: "ВКонтакте" };
@@ -68,9 +68,7 @@ export function LinkAccountsSheet() {
     <Sheet
       title={t("profile.linked")}
       lead={
-        <button className="icon-circle" onClick={() => void refresh()} aria-label={t("feed.refresh")}>
-          {busy === "refresh" ? <Spinner size={14} /> : <RefreshCw size={15} strokeWidth={2.6} />}
-        </button>
+        <GlassIconButton icon={busy === "refresh" ? <Spinner size={16} /> : <RefreshCw strokeWidth={2.6} />} onClick={() => void refresh()} aria-label={t("feed.refresh")} />
       }
     >
       <div className="container form">
@@ -83,19 +81,38 @@ export function LinkAccountsSheet() {
                   <ProviderIcon provider={provider} size={17} />
                 </span>
                 <div className="grow col" style={{ minWidth: 0 }}>
-                  <span>{NAMES[provider]}</span>
+                  <span className="ellipsis">{NAMES[provider]}</span>
                   <span className="secondary ellipsis" style={{ fontSize: 13 }}>
                     {identity ? (identity.username ? (provider === "telegram" ? `@${identity.username}` : identity.username) : identity.displayName ?? t("profile.connected")) : "—"}
                   </span>
                 </div>
                 {identity ? (
-                  <button className="btn-plain" style={{ color: "var(--red)", padding: 0, fontSize: 15 }} onClick={() => void unlink(provider)} disabled={busy === `unlink-${provider}`}>
-                    {busy === `unlink-${provider}` ? <Spinner size={14} /> : t("profile.unlink")}
-                  </button>
+                  <GlassButton
+                    small
+                    destructive
+                    className="gs-busy"
+                    data-busy={busy === `unlink-${provider}` || undefined}
+                    onClick={() => void unlink(provider)}
+                    disabled={busy === `unlink-${provider}`}
+                  >
+                    {t("profile.unlink")}
+                    {busy === `unlink-${provider}` && <Spinner size={14} />}
+                  </GlassButton>
                 ) : (
-                  <button className="btn-plain" style={{ padding: 0, fontSize: 15 }} onClick={() => void createLink(provider)} disabled={!available[provider] || busy === provider}>
-                    {busy === provider ? <Spinner size={14} /> : t(provider === "telegram" ? "profile.link.telegram" : "profile.link.vk")}
-                  </button>
+                  // The row already names the provider: the capsule says only "Link" (the full phrase stays
+                  // its accessible name), so it fits beside "ВКонтакте" on a 320px phone.
+                  <GlassButton
+                    small
+                    accent
+                    className="gs-busy"
+                    data-busy={busy === provider || undefined}
+                    aria-label={t(provider === "telegram" ? "profile.link.telegram" : "profile.link.vk")}
+                    onClick={() => void createLink(provider)}
+                    disabled={!available[provider] || busy === provider}
+                  >
+                    {t("profile.link.short")}
+                    {busy === provider && <Spinner size={14} />}
+                  </GlassButton>
                 )}
               </div>
             );

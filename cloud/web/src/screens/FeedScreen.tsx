@@ -8,7 +8,7 @@ import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { Segmented, Spinner } from "../components/ui";
+import { GlassIconButton, Segmented, Spinner } from "../components/ui";
 import { ProfileCardFace } from "../components/ProfileCardFace";
 import { StoryGlyph } from "./StoryViewer";
 
@@ -212,7 +212,7 @@ export function FeedScreen() {
           </AnimatePresence>
         )}
 
-        <div className="row" style={{ gap: 10, padding: "6px 16px 10px" }}>
+        <div className="row g-feed-head" style={{ gap: 10, padding: "6px 16px 10px" }}>
           <Segmented
             id="feed"
             value={kind}
@@ -222,9 +222,14 @@ export function FeedScreen() {
               { value: "skills", label: t("feed.segment.skills") },
             ]}
           />
-          <button className="liquid center" style={{ width: 42, height: 42, borderRadius: "50%" }} onClick={() => push({ type: "airshare" })} aria-label={t("feed.airshare.nearby")}>
-            <Radio size={19} strokeWidth={2.4} />
-          </button>
+          {/* As tall as the segmented control beside it; the tap area stays 44px. */}
+          <GlassIconButton
+            size={40}
+            icon={<Radio strokeWidth={2.4} />}
+            style={{ ["--g-icon" as string]: "19px" }}
+            onClick={() => push({ type: "airshare" })}
+            aria-label={t("feed.airshare.nearby")}
+          />
         </div>
 
         <div className="feed-stage">

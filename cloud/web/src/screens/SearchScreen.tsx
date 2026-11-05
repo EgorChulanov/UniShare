@@ -1,13 +1,13 @@
 // In-app search, laid out like the App Store screenshots
 // (docs/assets/store-mockups/iphone-4.jpg and iphone-5.jpg).
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronRight, Clock3, Search, Sparkles, Star, X } from "lucide-react";
+import { ChevronRight, Clock3, Search, Sparkles, Star } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PLATFORMS, PLATFORM_INFO, type GameDetails, type GameSearchResult, type GameTag, type Platform, type ProfileCard, type SearchResults } from "@unishare/shared";
 import { api } from "../lib/api";
 import { collapseOnScroll, useApp } from "../app/store";
 import { useT } from "../i18n/i18n";
-import { Avatar, PlatformBadgeRow, gameInitials, PlatformGlyph, Sheet, Spinner, platformColor } from "../components/ui";
+import { Avatar, PlatformBadgeRow, gameInitials, PlatformGlyph, SearchInput, Sheet, Spinner, platformColor } from "../components/ui";
 
 const popularCache: { games: GameSearchResult[] | null } = { games: null };
 
@@ -77,23 +77,22 @@ export function SearchScreen() {
         <p className="secondary" style={{ margin: "0 0 18px", fontSize: 17, fontWeight: 600, lineHeight: 1.3 }}>
           {t("search.subtitle")}
         </p>
-        <label className="search-field glass">
-          <Search size={20} strokeWidth={2.4} />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("search.placeholder")}
-            enterKeyHint="search"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-          {query && (
-            <button className="icon-circle" style={{ width: 22, height: 22 }} onClick={() => setQuery("")} aria-label={t("common.close")}>
-              <X size={13} strokeWidth={3} />
-            </button>
-          )}
-        </label>
+        <SearchInput
+          large
+          className="g-search-screen-field"
+          value={query}
+          onChange={setQuery}
+          placeholder={t("search.placeholder")}
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          // A search input empties itself on Escape; this field never did, so the query stays (an
+          // open sheet still closes on Escape).
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !useApp.getState().overlays.length) event.preventDefault();
+          }}
+        />
 
         <AnimatePresence mode="wait" initial={false}>
           {showResults ? (

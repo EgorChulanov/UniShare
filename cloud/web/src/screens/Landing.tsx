@@ -5,7 +5,7 @@ import { telegramAppLink, vkAppLink } from "@unishare/shared";
 import { useApp } from "../app/store";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { BrandIcon, PROVIDER_COLORS } from "../components/ui";
+import { BrandIcon, GlassButton, PROVIDER_COLORS } from "../components/ui";
 
 declare global {
   interface Window {
@@ -107,15 +107,22 @@ export function Landing() {
         </motion.div>
 
         <motion.div className="col" style={{ gap: 12 }} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }}>
+          {/* Filled glass in each provider's own colour. */}
           {config?.telegramBotUsername && (
-            <button className="login-btn" style={{ background: PROVIDER_COLORS.telegram }} onClick={() => platform.openLink(telegramAppLink(config.telegramBotUsername!, config.telegramAppShortName))}>
-              <BrandIcon file="telegram.svg" size={20} /> {t("landing.telegram")}
-            </button>
+            <GlassButton
+              variant="filled"
+              tint={PROVIDER_COLORS.telegram}
+              className="gp-cta gp-flat"
+              icon={<BrandIcon file="telegram.svg" size={20} />}
+              onClick={() => platform.openLink(telegramAppLink(config.telegramBotUsername!, config.telegramAppShortName))}
+            >
+              {t("landing.telegram")}
+            </GlassButton>
           )}
           {config?.vkAppId && (
-            <button className="login-btn" style={{ background: PROVIDER_COLORS.vk }} onClick={() => platform.openLink(vkAppLink(config.vkAppId!))}>
-              <BrandIcon file="vk.svg" size={20} /> {t("landing.vk")}
-            </button>
+            <GlassButton variant="filled" tint={PROVIDER_COLORS.vk} className="gp-cta gp-flat" icon={<BrandIcon file="vk.svg" size={20} />} onClick={() => platform.openLink(vkAppLink(config.vkAppId!))}>
+              {t("landing.vk")}
+            </GlassButton>
           )}
           {config?.telegramBotUsername && config.telegramLoginWidget && (
             <>
@@ -138,12 +145,13 @@ export function Landing() {
                 if (devName.trim().length >= 3) void signInDev(devName.trim());
               }}
             >
-              <label className="field glass" style={{ borderRadius: 16 }}>
+              {/* glisse's field look in CSS (glass-profile.css: gp-glass), a capsule like the button under it. */}
+              <label className="field gp-field gp-glass">
                 <input value={devName} onChange={(event) => setDevName(event.target.value)} placeholder={t("landing.dev.placeholder")} />
               </label>
-              <button className="btn-secondary" style={{ flex: "0 0 auto", height: 54 }} type="submit" disabled={devName.trim().length < 3}>
+              <GlassButton className="gp-cta gp-flat" type="submit" disabled={devName.trim().length < 3}>
                 {t("landing.dev")}
-              </button>
+              </GlassButton>
             </form>
           )}
           {config && <LegalLine termsUrl={config.termsUrl} privacyUrl={config.privacyUrl} />}
@@ -165,9 +173,9 @@ export function AuthErrorScreen() {
         <span className="secondary" style={{ fontSize: 14 }}>
           {error}
         </span>
-        <button className="btn-primary" style={{ borderRadius: 16, height: 54, marginTop: 8 }} onClick={() => void useApp.getState().boot()}>
-          <RefreshCw size={18} /> {t("auth.retry")}
-        </button>
+        <GlassButton variant="filled" className="gp-cta gp-flat" style={{ marginTop: 8 }} icon={<RefreshCw />} onClick={() => void useApp.getState().boot()}>
+          {t("auth.retry")}
+        </GlassButton>
       </div>
     </div>
   );

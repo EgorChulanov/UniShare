@@ -3,14 +3,14 @@
 // popular games to tap while the search is empty, and search results as a cover grid.
 // Results come from the API (RAWG when configured, Steam and the offline catalog otherwise).
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, Heart, Plus, Search, Sparkles, X } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { AlertTriangle, Heart, Plus, Sparkles, X } from "lucide-react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { PLATFORM_INFO, normalizeGameName, sanitizeGameName, type GameSearchResult, type GameTag, type Platform } from "@unishare/shared";
 import { api } from "../lib/api";
 import { useApp } from "../app/store";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { GameArt, PlatformGlyph, SelectedDot, Spinner } from "./ui";
+import { GameArt, GlassIconButton, PlatformGlyph, SearchInput, SelectedDot, Spinner } from "./ui";
 
 /** Shared with nothing else: the search tab keeps its own copy for the marquee. */
 const popularCache: { games: GameSearchResult[] | null } = { games: null };
@@ -49,8 +49,6 @@ export function GamePicker({
   // null while loading.
   const [popular, setPopular] = useState<GameSearchResult[] | null>(popularCache.games);
   const requestId = useRef(0);
-  const strip = useRef<HTMLDivElement>(null);
-  const count = useRef(selected.length);
   const selectedKeys = new Set(selected.map((game) => normalizeGameName(game.name)));
 
   useEffect(() => {
@@ -98,13 +96,6 @@ export function GamePicker({
     return () => clearTimeout(timer);
   }, [query]);
 
-  // A newly picked game slides in at the end of the strip: bring it into view.
-  useEffect(() => {
-    const grew = selected.length > count.current;
-    count.current = selected.length;
-    if (grew) strip.current?.scrollTo({ left: strip.current.scrollWidth, behavior: "smooth" });
-  }, [selected.length]);
-
   const toggle = (tag: GameTag) => {
     const isSelected = selectedKeys.has(normalizeGameName(tag.name));
     if (!isSelected && selected.length >= limit) {
@@ -115,6 +106,13 @@ export function GamePicker({
     platform.haptic(isSelected ? "light" : "selection");
     onToggle(tag);
   };
+  // The strip's remove buttons are glass, which glisse measures again on every render: a stable
+  // callback lets the memoized strip sit out the renders of each keystroke in the search.
+  const latestToggle = useRef(toggle);
+  useLayoutEffect(() => {
+    latestToggle.current = toggle;
+  });
+  const remove = useCallback((tag: GameTag) => latestToggle.current(tag), []);
 
   const searching = query.trim().length >= 2;
   const custom = sanitizeGameName(query);
@@ -126,11 +124,11 @@ export function GamePicker({
 
   return (
     <div className="game-picker" style={{ ["--pick" as string]: chipColor ?? "var(--primary)" } as CSSProperties}>
-      <label className="search-field compact glass picker-search">
-        <Search size={19} strokeWidth={2.4} />
-        <input
+      <SearchSpinner busy={loading}>
+        <SearchInput
+          className="gp-flat gp-search-field"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={setQuery}
           placeholder={placeholder ?? t("onboarding.games.search")}
           enterKeyHint="search"
           autoComplete="off"
@@ -138,13 +136,7 @@ export function GamePicker({
           spellCheck={false}
           aria-label={placeholder ?? t("onboarding.games.search")}
         />
-        {loading && <Spinner size={16} />}
-        {query && (
-          <button className="icon-circle" style={{ width: 24, height: 24 }} onClick={() => setQuery("")} aria-label={t("common.close")}>
-            <X size={13} strokeWidth={3} />
-          </button>
-        )}
-      </label>
+      </SearchSpinner>
 
       <section className="picker-section">
         <div className="picker-head">
@@ -154,29 +146,7 @@ export function GamePicker({
           </span>
         </div>
         {selected.length ? (
-          <div className="picked-strip" ref={strip} role="list">
-            <AnimatePresence initial={false} mode="popLayout">
-              {selected.map((game) => (
-                <motion.div
-                  layout
-                  key={normalizeGameName(game.name)}
-                  className="picked-tile"
-                  role="listitem"
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.8 }}
-                  transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                >
-                  <GameArt name={game.name} src={game.coverUrl} className="art" />
-                  <span className="shade" />
-                  <span className="name">{game.name}</span>
-                  <button className="remove" onClick={() => toggle(game)} aria-label={t("game.picker.remove", game.name)}>
-                    <X size={12} strokeWidth={3.2} />
-                  </button>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
+          <PickedStrip selected={selected} onRemove={remove} />
         ) : (
           <div className="picked-empty">{t("game.picker.selected.empty")}</div>
         )}
@@ -247,6 +217,56 @@ export function GamePicker({
   );
 }
 
+/** A SearchInput with a spinner over its right end while a search runs (the field has no slot for one). */
+export function SearchSpinner({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return (
+    <div className="gp-search" data-busy={busy || undefined}>
+      {children}
+      {busy && (
+        <span className="gp-search-spin">
+          <Spinner size={16} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The picked games as cover tiles, each with a glass remove button; a new one slides in at the end and is scrolled into view. */
+const PickedStrip = memo(function PickedStrip({ selected, onRemove }: { selected: GameTag[]; onRemove(tag: GameTag): void }) {
+  const t = useT();
+  const strip = useRef<HTMLDivElement>(null);
+  const count = useRef(selected.length);
+  useEffect(() => {
+    const grew = selected.length > count.current;
+    count.current = selected.length;
+    if (grew) strip.current?.scrollTo({ left: strip.current.scrollWidth, behavior: "smooth" });
+  }, [selected.length]);
+  return (
+    <div className="picked-strip" ref={strip} role="list">
+      <AnimatePresence initial={false} mode="popLayout">
+        {selected.map((game) => (
+          <motion.div
+            layout
+            key={normalizeGameName(game.name)}
+            className="picked-tile"
+            role="listitem"
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            transition={{ type: "spring", stiffness: 460, damping: 34 }}
+          >
+            <GameArt name={game.name} src={game.coverUrl} className="art" />
+            <span className="shade" />
+            <span className="name">{game.name}</span>
+            {/* On the cover art in both themes: dark glass. */}
+            <GlassIconButton className="gp-remove gp-frost" data-theme="dark" size={26} icon={<X strokeWidth={3} />} onClick={() => onRemove(game)} aria-label={t("game.picker.remove", game.name)} />
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+});
+
 /** List key of a search or popular result: catalog entries all have id 0, so the name is part of it. */
 export function gameKey(game: GameSearchResult): string {
   return `${game.source ?? "r"}-${game.id}-${normalizeGameName(game.name)}`;
@@ -303,10 +323,15 @@ export interface GameTab {
   count: number;
 }
 
-/** Platform tabs above the picker: brand glyph, name and how many games are picked there. */
+/**
+ * Platform tabs above the picker: brand glyph, name and how many games are picked there; the brand
+ * pill slides to the selected one. They stay in the sheet's own material, not glass: they belong to
+ * the content that scrolls, and each differently sized glass capsule cost Chromium a refraction map
+ * and an SVG filter (four tabs were a third of the work of opening the edit sheet).
+ */
 export function GamePlatformTabs({ tabs, active, onChange, label }: { tabs: GameTab[]; active: GameTab["id"]; onChange(id: GameTab["id"]): void; label: string }) {
   return (
-    <div className="game-tabs h-scroll" role="tablist" aria-label={label}>
+    <div className="game-tabs gp-game-tabs h-scroll" role="tablist" aria-label={label}>
       {tabs.map((tab) => {
         const on = tab.id === active;
         return (

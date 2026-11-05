@@ -26,7 +26,20 @@ import {
   Zap,
   type LucideProps,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type CSSProperties,
+  type InputHTMLAttributes,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { Button, Glass, Menu, SearchField, SegmentedControl, Switch, type ButtonProps, type GlassProps, type MenuEntry, type MenuProps } from "glisse";
 import { AVATAR_PRESET_PREFIX, PLATFORM_INFO, avatarPreset, isAvatarArtUrl, type AvatarPreset, type GameTag, type Platform } from "@unishare/shared";
 import { mediaUrl } from "../lib/api";
 import { useApp } from "../app/store";
@@ -383,44 +396,172 @@ export function GameCirclesRow({
   );
 }
 
-// ── Controls ───────────────────────────────────────────────────────────────
+// ── Controls: Liquid Glass (glisse) ────────────────────────────────────────
+// Refraction, a lit rim and a lens while held, themed in styles/liquid.css. Each control costs an
+// SVG filter (shared by controls of the same size), so glass is for controls and small floating
+// chrome; big or scrolling surfaces (cards, bubbles, lists) keep .material / .glass.
 
-/** LiquidSegmentedPicker.swift */
-export function Segmented<T extends string>({ options, value, onChange, id }: { options: { value: T; label: string }[]; value: T; onChange(value: T): void; id: string }) {
+function cx(...names: (string | false | null | undefined)[]): string {
+  return names.filter(Boolean).join(" ");
+}
+
+/**
+ * Low-end phones (Telegram's WebView on a 2–3 GB or quad-core Android) get "lite" glass: frost and
+ * the lit rim without refracting the backdrop, which Chromium redraws through an SVG filter on every
+ * frame that anything under the glass moves (liquid.css, data-glass). Held controls still bend.
+ */
+function liteGlass(): boolean {
+  const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
+  const cores = navigator.hardwareConcurrency || 8;
+  return (deviceMemory !== undefined && deviceMemory <= 2) || (cores <= 4 && /Android/i.test(navigator.userAgent));
+}
+if (typeof document !== "undefined" && liteGlass()) document.documentElement.dataset.glass = "lite";
+
+/** LiquidSegmentedPicker.swift: glisse's segmented control, stretched to its container in equal segments. */
+export function Segmented<T extends string>(props: { options: { value: T; label: string }[]; value: T; onChange(value: T): void; id: string; label?: string }) {
+  // `id` named the old thumb's shared-layout animation; kept so callers need not change.
+  const { options, value, onChange, label } = props;
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  // glisse sizes segments by --lg-tab-width, so the host is measured, before paint like GameCirclesRow.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    setWidth(element.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  // Whole pixels keep the thumb's edges crisp; the bar is centred in what is left over.
+  const segment = width ? Math.floor(width / options.length) : 0;
   return (
-    <div className="segmented liquid" role="tablist">
-      {options.map((option) => (
-        <button
-          key={option.value}
-          role="tab"
-          aria-selected={value === option.value}
-          className={value === option.value ? "active" : ""}
-          onClick={() => {
-            if (value !== option.value) platform.haptic("light");
-            onChange(option.value);
-          }}
-        >
-          {value === option.value && <motion.span layoutId={`seg-${id}`} className="thumb" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-          <span>{option.label}</span>
-        </button>
-      ))}
+    // Narrow segments (four filters on a small phone) take smaller labels, so "Отклонены" still fits.
+    <div ref={ref} className="g-segmented" data-compact={segment && segment < 92 ? "" : undefined}>
+      <SegmentedControl
+        items={options}
+        value={value}
+        aria-label={label}
+        onValueChange={(next) => {
+          if (next !== value) platform.haptic("light");
+          onChange(next as T);
+        }}
+        style={segment ? { ["--lg-tab-width" as string]: `${segment}px` } : undefined}
+      />
     </div>
   );
 }
 
+/** iOS switch (glisse): the knob lifts into a lens while held and can be dragged across. */
 export function Toggle({ on, onChange, label }: { on: boolean; onChange(value: boolean): void; label?: string }) {
   return (
-    <button
-      role="switch"
-      aria-checked={on}
+    <Switch
+      checked={on}
       aria-label={label}
-      className={`ios-toggle ${on ? "on" : ""}`}
-      onClick={() => {
+      onCheckedChange={(value) => {
         platform.haptic("selection");
-        onChange(!on);
+        onChange(value);
       }}
     />
   );
+}
+
+/** Glass text capsule for Cancel / Save / Edit / Done: 44px tall in our type; `accent` sets the label in --accent-text, `small` is 36px (hit area still 44px). */
+export function GlassButton({ accent, small, className, tint, variant, ...props }: ButtonProps & { accent?: boolean; small?: boolean; ref?: Ref<HTMLButtonElement> }) {
+  return <Button className={cx("g-btn", small && "small", className)} variant={variant} tint={tint ?? (accent && variant !== "filled" ? "var(--accent-text)" : undefined)} {...props} />;
+}
+
+/** Round glass icon button (gear, back, ellipsis, close, search, AirShare, the camera badge): `size` px across (44), glyph about 45% of it; smaller ones keep a 44px hit area. */
+export function GlassIconButton({
+  icon,
+  size = 44,
+  accent,
+  className,
+  style,
+  tint,
+  variant,
+  ...props
+}: Omit<ButtonProps, "children"> & { icon: ReactNode; "aria-label": string; size?: number; accent?: boolean; ref?: Ref<HTMLButtonElement> }) {
+  return (
+    <Button
+      icon={icon}
+      className={cx("g-icon-btn", className)}
+      variant={variant}
+      tint={tint ?? (accent && variant !== "filled" ? "var(--accent-text)" : undefined)}
+      style={{ ["--g-size" as string]: `${size}px`, ["--g-icon" as string]: `${Math.round(size * 0.45)}px`, ...style }}
+      {...props}
+    />
+  );
+}
+
+/** Glass search field (glisse SearchField): magnifier, our placeholder, a clear button named in the app language; `large` is the 56px field of the search screen, otherwise 44px. */
+export function SearchInput({
+  value,
+  onChange,
+  large,
+  className,
+  placeholder,
+  ref,
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange" | "type" | "size"> & {
+  value: string;
+  onChange(value: string): void;
+  large?: boolean;
+  ref?: Ref<HTMLInputElement>;
+}) {
+  const t = useT();
+  const field = useRef<HTMLInputElement>(null);
+  useImperativeHandle(ref, () => field.current!, []);
+  // glisse names its clear button "Clear" in English; React leaves the attribute alone afterwards,
+  // so renaming it after each render covers every time the button is created.
+  useLayoutEffect(() => {
+    field.current?.parentElement?.querySelector(".lg-input-clear")?.setAttribute("aria-label", t("steam.clear"));
+  });
+  return <SearchField ref={field} className={cx("g-search", large && "large", className)} value={value} onValueChange={onChange} placeholder={placeholder ?? t("search")} {...props} />;
+}
+
+/**
+ * glisse's Menu: a 44px glass button (an ellipsis, or `icon`) that morphs into the menu card.
+ * `align="start"` when it sits at the left edge, `accent` tints the trigger. Haptic on a choice;
+ * Escape closes only the menu, even inside a layer that claims Escape through useEscape.
+ */
+export function GlassMenu({ items, accent, className, ...props }: MenuProps & { accent?: boolean }) {
+  const host = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  // The menu keeps its open state to itself; its trigger's aria-expanded shows it.
+  useEffect(() => {
+    const trigger = host.current?.querySelector(".lg-menu > .lg-button");
+    if (!trigger) return;
+    const observer = new MutationObserver(() => setOpen(trigger.getAttribute("aria-expanded") === "true"));
+    observer.observe(trigger, { attributes: true, attributeFilter: ["aria-expanded"] });
+    return () => observer.disconnect();
+  }, []);
+  useEscape(() => {
+    const trigger = host.current?.querySelector<HTMLButtonElement>(".lg-menu > .lg-button");
+    trigger?.click();
+    trigger?.focus({ preventScroll: true });
+  }, open);
+  const entries: MenuEntry[] = items.map((item) =>
+    item === "separator"
+      ? item
+      : {
+          ...item,
+          onSelect() {
+            platform.haptic(item.destructive ? "warning" : "light");
+            item.onSelect?.();
+          },
+        },
+  );
+  return (
+    <span ref={host} className="g-menu">
+      <Menu items={entries} className={cx(accent && "accent", className)} {...props} />
+    </span>
+  );
+}
+
+/** glisse's Glass, a div that refracts what is behind it under a lit rim, for small floating chrome (a capsule, a pill, a badge); never for big or scrolling surfaces. */
+export function GlassSurface(props: GlassProps & { ref?: Ref<HTMLDivElement> }) {
+  return <Glass {...props} />;
 }
 
 export function Spinner({ size = 22 }: { size?: number }) {
@@ -439,13 +580,7 @@ export function Stars({ value, size = 14 }: { value: number; size?: number }) {
 
 export function CloseButton({ onClick }: { onClick(): void }) {
   const t = useT();
-  return (
-    <button className="close-btn" onClick={onClick} aria-label={t("common.close")}>
-      <span className="x-disc">
-        <X size={14} strokeWidth={3.2} />
-      </span>
-    </button>
-  );
+  return <GlassIconButton icon={<X strokeWidth={2.6} />} onClick={onClick} aria-label={t("common.close")} />;
 }
 
 // ── Sheet (SwiftUI .sheet + NavigationView inline title) ───────────────────

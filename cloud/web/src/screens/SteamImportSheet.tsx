@@ -18,7 +18,7 @@ import { useEditDraft } from "./EditProfileSheet";
 import { api } from "../lib/api";
 import { errorMessage, useI18n, useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { ActionSheet, Avatar, BrandIcon, Segmented, SelectedDot, Sheet, Spinner, gameInitials } from "../components/ui";
+import { ActionSheet, Avatar, BrandIcon, GlassButton, SearchInput, Segmented, SelectedDot, Sheet, Spinner, gameInitials } from "../components/ui";
 
 type Sort = "playtime" | "recent" | "name";
 type Load = { status: "loading" } | { status: "ready"; library: SteamLibrary } | { status: "error"; error: unknown };
@@ -224,13 +224,13 @@ export function SteamImportSheet() {
   } else {
     const head = library ?? (steam ? { personaName: steam.personaName, avatarUrl: steam.avatarUrl } : null);
     const action = steam ? (
-      <button className="capsule-btn steam-head-action" onClick={() => setConfirmUnlink(true)}>
-        <Unlink size={14} strokeWidth={2.4} /> {t("steam.unlink")}
-      </button>
+      <GlassButton small className="gp-secondary gp-flat" icon={<Unlink strokeWidth={2.4} />} onClick={() => setConfirmUnlink(true)}>
+        {t("steam.unlink")}
+      </GlassButton>
     ) : (
-      <button className="capsule-btn steam-head-action" onClick={() => setManual(null)}>
+      <GlassButton small className="gp-secondary gp-flat" onClick={() => setManual(null)}>
         {t("steam.other")}
-      </button>
+      </GlassButton>
     );
     content = (
       <>
@@ -251,21 +251,21 @@ export function SteamImportSheet() {
         {!library ? (
           load?.status === "error" ? (
             <StateCard icon={<RefreshCw size={24} />} title={t("steam.error.title")} text={errorMessage(load.error)}>
-              <button className="btn-primary" onClick={() => void loadLinked()}>
+              <GlassButton variant="filled" className="gp-cta gp-flat" onClick={() => void loadLinked()}>
                 {t("steam.retry")}
-              </button>
+              </GlassButton>
             </StateCard>
           ) : (
             <LibrarySkeleton />
           )
         ) : library.private ? (
           <StateCard icon={<EyeOff size={24} />} title={t("steam.private.title")} text={t("steam.private.text")}>
-            <button className="btn-primary" disabled={retrying} onClick={() => void retry()}>
+            <GlassButton variant="filled" className="gp-cta gp-flat" disabled={retrying} onClick={() => void retry()}>
               {retrying ? <Spinner size={18} /> : t("steam.private.retry")}
-            </button>
-            <button className="btn-secondary" onClick={() => platform.openLink(STEAM_PRIVACY_URL)}>
-              <ExternalLink size={17} /> {t("steam.privacy.open")}
-            </button>
+            </GlassButton>
+            <GlassButton className="gp-cta gp-flat" icon={<ExternalLink />} onClick={() => platform.openLink(STEAM_PRIVACY_URL)}>
+              {t("steam.privacy.open")}
+            </GlassButton>
           </StateCard>
         ) : library.games.length === 0 ? (
           <StateCard icon={<Gamepad2 size={26} />} title={t("steam.empty.title")} text={t("steam.empty.text")} />
@@ -285,9 +285,9 @@ export function SteamImportSheet() {
     if (library && !library.private && library.games.length) {
       footer = (
         <div className="sheet-footer steam-footer">
-          <button className="btn-primary" disabled={!selected.size || saving} onClick={() => void save()}>
+          <GlassButton variant="filled" className="gp-cta gp-flat" disabled={!selected.size || saving} onClick={() => void save()}>
             {saving ? <Spinner size={18} /> : selected.size ? <>{t("steam.add", selected.size)}</> : t("steam.add.none")}
-          </button>
+          </GlassButton>
         </div>
       );
     }
@@ -445,9 +445,9 @@ function ConnectView({ onResolved }: { onResolved(input: string, library: SteamL
         <div className="grow">
           <b>{t("steam.privacy.title")}</b>
           <p>{t("steam.privacy.text")}</p>
-          <button onClick={() => platform.openLink(STEAM_PRIVACY_URL)}>
-            {t("steam.privacy.open")} <ExternalLink size={14} strokeWidth={2.4} />
-          </button>
+          <GlassButton small accent className="gp-note-link gp-flat" icon={<ExternalLink strokeWidth={2.4} />} onClick={() => platform.openLink(STEAM_PRIVACY_URL)}>
+            {t("steam.privacy.open")}
+          </GlassButton>
         </div>
       </div>
 
@@ -458,18 +458,27 @@ function ConnectView({ onResolved }: { onResolved(input: string, library: SteamL
             <b>{t("steam.waiting.title")}</b>
             <p>{t("steam.waiting.text")}</p>
             <div className="actions">
-              <button className="btn-secondary" onClick={() => setWaiting(false)}>
+              <GlassButton className="gp-cta gp-secondary gp-flat" onClick={() => setWaiting(false)}>
                 {t("steam.waiting.cancel")}
-              </button>
-              <button className="btn-secondary accent" disabled={opening} onClick={() => void signIn()}>
+              </GlassButton>
+              <GlassButton accent className="gp-cta gp-flat" disabled={opening} onClick={() => void signIn()}>
                 {t("steam.waiting.reopen")}
-              </button>
+              </GlassButton>
             </div>
           </motion.div>
         ) : (
-          <motion.button key="signin" className="btn-primary steam-signin" disabled={opening} onClick={() => void signIn()} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-            {opening ? <Spinner size={18} /> : <BrandIcon file="steam.svg" size={20} />} {t("steam.signin")}
-          </motion.button>
+          // The wrapper fades in and out; the glass itself keeps still (see glass-profile.css).
+          <motion.div key="signin" className="gp-steam-signin" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
+            <GlassButton
+              variant="filled"
+              className="gp-cta gp-flat"
+              disabled={opening}
+              icon={opening ? <Spinner size={18} /> : <BrandIcon file="steam.svg" size={20} />}
+              onClick={() => void signIn()}
+            >
+              {t("steam.signin")}
+            </GlassButton>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -477,7 +486,8 @@ function ConnectView({ onResolved }: { onResolved(input: string, library: SteamL
 
       {linkOpen ? (
         <form className="steam-link" onSubmit={(event) => void resolve(event)}>
-          <label className="field glass">
+          {/* glisse's field look in CSS (glass-profile.css: gp-glass), its clear button glisse's own. */}
+          <label className="field gp-field gp-glass">
             <Link2 size={18} className="secondary" />
             <input
               autoFocus
@@ -495,20 +505,20 @@ function ConnectView({ onResolved }: { onResolved(input: string, library: SteamL
               }}
             />
             {input && (
-              <button type="button" className="steam-clear" aria-label={t("common.close")} onClick={() => setInput("")}>
-                <X size={13} strokeWidth={3} />
+              <button type="button" className="lg-input-clear" aria-label={t("steam.clear")} onClick={() => setInput("")}>
+                <X size={14} strokeWidth={2.2} />
               </button>
             )}
           </label>
           {linkError ? <span className="steam-error-text">{linkError}</span> : <span className="steam-hint start">{t("steam.link.hint")}</span>}
-          <button className="btn-primary" type="submit" disabled={resolving || !input.trim()}>
+          <GlassButton variant="filled" className="gp-cta gp-flat" type="submit" disabled={resolving || !input.trim()}>
             {resolving ? <Spinner size={18} /> : t("steam.link.submit")}
-          </button>
+          </GlassButton>
         </form>
       ) : (
-        <button className="btn-secondary steam-link-toggle" onClick={() => setLinkOpen(true)}>
-          <Link2 size={18} /> {t("steam.link.toggle")}
-        </button>
+        <GlassButton className="gp-cta gp-flat" icon={<Link2 />} onClick={() => setLinkOpen(true)}>
+          {t("steam.link.toggle")}
+        </GlassButton>
       )}
       <p className="steam-hint">{t("steam.blocked.hint")}</p>
     </>
@@ -584,17 +594,10 @@ function LibraryGrid({
   return (
     <div className="steam-library">
       <div className="steam-toolbar">
-        <label className="search-field compact glass">
-          <Search size={18} />
-          <input value={query} placeholder={t("steam.search")} onChange={(event) => setQuery(event.target.value)} enterKeyHint="search" />
-          {query && (
-            <button className="steam-clear" aria-label={t("common.close")} onClick={() => setQuery("")}>
-              <X size={13} strokeWidth={3} />
-            </button>
-          )}
-        </label>
+        <SearchInput className="gp-flat gp-search-field" value={query} placeholder={t("steam.search")} onChange={setQuery} enterKeyHint="search" />
         <Segmented<Sort>
           id="steam-sort"
+          label={t("steam.sort.label")}
           value={sort}
           onChange={setSort}
           options={[
@@ -609,7 +612,16 @@ function LibraryGrid({
           ) : (
             <>
               <span>{t("steam.selected", selected.size, room)}</span>
-              {selected.size ? <button onClick={onClear}>{t("steam.clear")}</button> : <button onClick={onPickTop}>{t("steam.pick.top")}</button>}
+              {/* Not "Clear": that is the search field's clear button, right above. */}
+              {selected.size ? (
+                <GlassButton small accent className="gp-flat" onClick={onClear}>
+                  {t("steam.deselect")}
+                </GlassButton>
+              ) : (
+                <GlassButton small accent className="gp-flat" onClick={onPickTop}>
+                  {t("steam.pick.top")}
+                </GlassButton>
+              )}
             </>
           )}
         </div>

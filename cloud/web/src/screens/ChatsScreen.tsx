@@ -7,7 +7,7 @@ import { collapseOnScroll, useApp } from "../app/store";
 import { api } from "../lib/api";
 import { useI18n, useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { Avatar, relativeTime } from "../components/ui";
+import { Avatar, GlassIconButton, relativeTime } from "../components/ui";
 import { ChatView } from "./ChatView";
 
 export function useMediaQuery(query: string): boolean {
@@ -173,12 +173,9 @@ function RequestRow({ request, onOpen }: { request: LikeRequestItem; onOpen(chat
         </span>
         <TypeBadge kind={request.kind} />
       </div>
-      <button className="round-action red" onClick={decline} disabled={busy} aria-label={t("chats.decline")}>
-        <X size={15} strokeWidth={3} />
-      </button>
-      <button className="round-action green" onClick={accept} disabled={busy} aria-label={t("chats.accept")}>
-        <Check size={15} strokeWidth={3} />
-      </button>
+      {/* Glass without its backdrop filter (gs-flat): the rows scroll, and on the flat list there is nothing to bend. */}
+      <GlassIconButton size={40} className="gs-flat gs-decline" icon={<X strokeWidth={3} />} onClick={decline} disabled={busy} aria-label={t("chats.decline")} />
+      <GlassIconButton size={40} variant="filled" className="gs-flat" icon={<Check strokeWidth={3} />} onClick={accept} disabled={busy} aria-label={t("chats.accept")} />
     </div>
   );
 }

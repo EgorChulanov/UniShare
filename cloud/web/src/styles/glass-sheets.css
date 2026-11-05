@@ -1,1 +1,111 @@
-/* Liquid Glass: sheet headers, chats, menus, settings, admin, reports. */
+/* Liquid Glass: sheet headers, chats, menus, settings, admin, reports.
+   The controls come from components/ui.tsx (glisse, sized in liquid.css); this file only places
+   them in ChatView, ChatsScreen, ProfileDetail, the report / rating / link / bug / settings sheets
+   and the admin panel.
+   Big or scrolling surfaces (bubbles, list rows, admin cards) keep their own material. */
+
+/* ── Shared ── */
+
+/* Glass that scrolls with a sheet's body (the profile's search field, the admin panel): frost and
+   the lit rim without refracting, as lite glass does (liquid.css). Chromium re-runs a refracting
+   glass's SVG filter on every scroll frame, though what lies under it is the flat sheet: scrolling an
+   admin user ran at 113ms a frame refracting, 58ms frosted and 65ms with no backdrop filter at all
+   (headless, no GPU, 4x CPU slowdown), so the frost stays. A held segment keeps its lens. */
+:is(.admin-root, .gs-scrolls) .lg-glass:not(.lg-tab-lens) { --lg-filter: saturate(1.5) !important; }
+/* Glass with nothing to bend (a filled button, a row of a scrolling list): no backdrop filter at all. */
+.lg-glass.gs-flat { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* A capsule busy with a request keeps its size: the label goes clear under a centred spinner, so the
+   header does not jump and glisse builds no SVG filter for a new size. Shown at full strength. */
+.lg-button.gs-busy[data-busy] { color: transparent; opacity: 1; }
+.lg-button.gs-busy > .spinner { position: absolute; inset: 0; margin: auto; }
+/* The spinner on a filled button: white, as its label. */
+.lg-button[data-variant="filled"]:is(.gs-cta, .gs-act) .spinner { border-color: rgb(255 255 255 / 0.3); border-top-color: #fff; }
+
+/* A full-width call to action (the profile's Message / Like, Send review): a filled capsule, 54px. */
+.lg-button.g-btn.gs-cta { width: 100%; min-width: 0; height: 54px; padding: 0 20px; border-radius: 27px; font-size: 16px; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.lg-button.g-btn.gs-cta > svg { width: 19px; height: 19px; }
+
+/* A search field's clear button: glisse draws it 32px; this gives it a 44px hit area. */
+:is(.admin-root, .gs-scrolls) .lg-input-clear { position: relative; }
+:is(.admin-root, .gs-scrolls) .lg-input-clear::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+
+/* Read by screen readers only (a counter's separator). */
+.gs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ── Chat (ChatView.tsx) ── */
+
+/* A provider's brand disc as a menu row's icon (Telegram / VK contact): drawn at 22px but laid out
+   at the 18px of the other rows' icons, so every label starts on the same line. */
+.gs-menu-badge { width: 22px; height: 22px; margin: -2px; flex: none; color: #fff; }
+/* GuardedMenu: the clear layer under an open menu card (z-index 10) that takes the dismissing tap. */
+.gs-menu { display: contents; }
+.gs-menu-scrim { position: fixed; inset: 0; z-index: 9; -webkit-tap-highlight-color: transparent; }
+/* Decline on a chat request (ChatsScreen.tsx): the secondary grey X, as before; Accept is filled. */
+.lg-button.gs-decline { color: var(--text-2); }
+/* The upload spinner reads at full strength; the button is only disabled while it runs. */
+.lg-button.gs-attach:disabled { opacity: 1; }
+/* The send button slides in once there is text. The wrapper folds, not the glass: every size a
+   glass takes builds an SVG filter, so the button stays 44px through the animation. */
+.input-bar .gs-send {
+  display: flex; width: 44px; flex-shrink: 0;
+  transition: width 0.2s var(--ease), margin 0.2s var(--ease), opacity 0.2s, transform 0.25s var(--spring);
+}
+.input-bar .gs-send:not([data-ready]) { width: 0; margin-left: -8px; opacity: 0; transform: scale(0.4); pointer-events: none; }
+
+/* ── Sheet headers and small capsules ── */
+
+/* Cancel / Skip in a sheet header: the mockups set it in the secondary grey, Save in violet. On the
+   near-white light glass --text-2 gives 3.7:1, so light takes a deeper grey of the same hue (5.9:1). */
+.lg-button.g-btn.gs-secondary { color: rgb(60 58 76 / 0.8); }
+:root[data-theme="dark"] .lg-button.g-btn.gs-secondary { color: var(--text-2); }
+/* "Done" after a report: the wider filled capsule it replaces. */
+.lg-button.g-btn.gs-done { padding: 0 32px; font-size: 15px; }
+
+/* ── Problem report (BugReportSheet.tsx) ── */
+
+/* The remove button on the attached screenshot's corner: 30px of dark glass, a 44px hit area. */
+.gs-shot-remove { position: absolute; top: -8px; right: -8px; display: flex; }
+/* Deeper than the dark glass, so the white X reads on a white screenshot too (7:1), refraction or not. */
+.gs-shot-remove .lg-button { --lg-glass: rgb(20 17 36 / 0.72); --lg-glass-active: rgb(40 35 64 / 0.8); }
+
+/* ── Admin panel (AdminSheet.tsx; its own look is in admin.css) ── */
+
+/* Section tabs: glisse's segmented control, sized by .g-segmented (liquid.css). The counter sits at
+   the label's top right; the label moves over by half its room (--gs-room) so the pair stays centred.
+   The rail spans from the label to 3px short of its segment's edge (--lg-tab-width is the segment,
+   50% half the label): a counter wider than that ("99+" on a phone) packs to the rail's end and so
+   slides back over the label's corner instead of out of the segment. */
+.gs-tab-label { position: relative; display: inline-block; }
+.gs-tab-label.has-count { --gs-room: 14px; margin-right: var(--gs-room); }
+.gs-tab-rail {
+  position: absolute; top: -10px; left: 100%; display: flex; justify-content: flex-end;
+  max-width: calc(var(--lg-tab-width) / 2 - 50% + var(--gs-room) / 2 - 3px);
+}
+.gs-tab-count {
+  flex: none; margin-left: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--red); color: #fff;
+  font-size: 10px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.gs-admin-tabs[data-tight] .lg-segmented :is(.lg-tab, .lg-tab-copy) { font-size: 12px; }
+.gs-admin-tabs[data-tight] .gs-tab-label.has-count { --gs-room: 9px; }
+.gs-admin-tabs[data-tight] .gs-tab-rail { top: -11px; }
+.gs-admin-tabs[data-tight] .gs-tab-count { min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; font-size: 9px; }
+/* The state filters (Segmented) on the narrowest phones, where "Вырашаныя" is a hair too wide. */
+@media (max-width: 339px) {
+  .admin-filter .g-segmented[data-compact] .lg-segmented :is(.lg-tab, .lg-tab-copy) { font-size: 12px; }
+}
+.lg-input.g-search.gs-admin-search { width: auto; margin: 14px 16px 0; }
+/* Actions: full-width capsules, alone or two to a row; a long translation wraps instead of clipping. */
+.lg-button.g-btn.gs-act {
+  width: 100%; height: auto; min-height: 50px; padding: 8px 14px; border-radius: 25px; font-size: 15px;
+  white-space: normal; text-align: center; line-height: 1.2;
+}
+.lg-button.g-btn.gs-act:disabled { opacity: 0.55; }
+/* Green and orange labels mixed with the text colour: 75% reads on the dark glass (9:1); on the
+   near-white light glass 75% gave 3.6:1, 60% gives 5.3:1. */
+.lg-button.g-btn.gs-act.ok { color: color-mix(in srgb, var(--green) 60%, var(--text)); }
+.lg-button.g-btn.gs-act.warn { color: color-mix(in srgb, var(--orange) 60%, var(--text)); }
+:root[data-theme="dark"] .lg-button.g-btn.gs-act.ok { color: color-mix(in srgb, var(--green) 75%, var(--text)); }
+:root[data-theme="dark"] .lg-button.g-btn.gs-act.warn { color: color-mix(in srgb, var(--orange) 75%, var(--text)); }
+/* "Open profile" under the actions keeps to its own width. */
+.admin-actions > .lg-button:not(.gs-act) { align-self: center; }

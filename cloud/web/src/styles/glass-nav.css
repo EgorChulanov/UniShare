@@ -1,1 +1,143 @@
 /* Liquid Glass: tab bar, search button, feed header, AirShare, stories, search screen. */
+
+/* ── Frosted at rest, refracting while touched ──
+   Chromium redraws a refracting backdrop (glisse's SVG filter) on every frame that anything on the
+   page moves, however far from the glass: the feed card's games row, the search screen's marquee and
+   AirShare's glow never stop. With the CPU slowed 4×, the feed took 56ms a frame with this chrome
+   refracting and 22ms frosted; the search screen 33ms against 17ms. Behind this chrome there is
+   mostly flat background, where the bend barely shows, so it keeps the frost and the lit rim at rest
+   and bends its backdrop only while held: the bar or the segmented control lifted, a button pressed.
+   glisse sets the refraction as an inline --lg-filter, which only !important outranks (liquid.css
+   does the same for lite glass); its lifted selection lens is left alone. */
+.g-tabbar:not([data-lifted]) > .lg-tab-bar-glass,
+.g-feed-head .lg-segmented:not([data-lifted]) > .lg-tab-bar-glass,
+:is(.tabbar-wrap, .g-feed-head) .g-icon-btn:not([data-pressed]),
+.lg-glass.g-airshare-pill,
+.lg-input.g-search-screen-field { --lg-filter: saturate(1.5) !important; }
+
+/* ── Tab bar (App.tsx): glisse's TabBar with icon-only tabs, its collapsed circle and the search button ──
+   The bar is as wide as the old capsule (--g-bar-width) and its three tabs share it. It and the
+   collapsed circle are both always mounted, laid over each other in .g-tab-slot, whose width
+   springs between them: the glass never changes size (a new size is a new SVG filter, never freed)
+   and fades on its own layers, since opacity on an ancestor would cut it off from the page behind. */
+
+.tabbar-wrap {
+  --g-bar-width: min(300px, calc(100vw - 108px));
+  --g-float: 0 12px 26px rgb(0 0 0 / 0.26);
+  /* Rows and text pass under the bar; glisse's 3px frost lets them read through it, and Safari never
+     bends the backdrop to soften them. The old capsule took 28px. */
+  --lg-blur: 14px;
+}
+/* Light: the selection is tinted violet. It lies over the tinted icon (glisse), so it stays see-through. */
+:root:not([data-theme="dark"]) .tabbar-wrap {
+  --g-float: 0 10px 26px rgb(40 28 120 / 0.16);
+  --lg-selection: rgb(92 72 223 / 0.12);
+}
+@media (min-width: 1000px) {
+  /* Docked to the chat list column (global.css). */
+  .tabbar-wrap.chats { --g-bar-width: 244px; }
+}
+
+.g-tab-slot { position: relative; flex: none; width: var(--g-bar-width); height: 64px; transition: width 0.42s var(--spring); }
+.g-tab-slot.collapsed { width: 64px; }
+.g-tab-full,
+.g-tab-mini-wrap { position: absolute; top: 0; left: 0; transition: transform 0.42s var(--spring), visibility 0s 0.18s; }
+/* The bar folds into the circle's place, its right edge about the slot's as both spring (64px is
+   about a quarter of the bar); hidden (and inert, App.tsx) once it has faded. */
+.g-tab-full { transform-origin: 0 50%; }
+.g-tab-slot.collapsed .g-tab-full { transform: scale(0.25, 0.9); visibility: hidden; }
+.g-tab-slot:not(.collapsed) .g-tab-full,
+.g-tab-slot.collapsed .g-tab-mini-wrap { transition-delay: 0s; }
+.g-tab-mini-wrap { transform: scale(0.6); visibility: hidden; }
+.g-tab-slot.collapsed .g-tab-mini-wrap { transform: none; visibility: visible; }
+
+/* Every layer of the bar fades by itself (glisse's own rule times the lens). The icons and the badge
+   go first and come back once the bar has nearly unfolded, so the fold never shows them squashed. */
+.g-tabbar > *,
+.g-tab-badge { transition: opacity 0.18s ease; }
+.g-tab-slot.collapsed :is(.g-tabbar > *, .g-tab-badge) { opacity: 0; }
+.g-tab-slot.collapsed :is(.g-tabbar > :is(.lg-tab-labels, .lg-tab-tint), .g-tab-badge) { transition-duration: 0.06s; }
+.g-tab-slot:not(.collapsed) :is(.g-tabbar > :is(.lg-tab-labels, .lg-tab-tint), .g-tab-badge) { transition: opacity 0.14s ease 0.12s; }
+.tabbar-wrap .g-tab-mini { opacity: 0; transition: opacity 0.18s ease, background-color 0.2s ease; }
+.g-tab-slot.collapsed .g-tab-mini { opacity: 1; }
+
+/* The old capsule's metrics: 52px tabs in a 6px rim, so the selection is the old 52px pill. */
+.g-tabbar.lg-tab-bar { --lg-tab-inset: 6px; --lg-tab-height: 52px; --lg-tab-width: calc((var(--g-bar-width) - 12px) / 3); }
+
+/* Floating chrome casts the old capsule's shadow (the drop under the glass's lit rim). */
+.g-tabbar > .lg-tab-bar-glass,
+.tabbar-wrap .g-tab-mini,
+.tabbar-wrap .g-search-fab { box-shadow: inset 0 0 0 0.5px var(--lg-edge), var(--g-float); }
+.g-tabbar > .lg-tab-bar-glass[data-rim],
+.tabbar-wrap .g-tab-mini[data-rim],
+.tabbar-wrap .g-search-fab[data-rim] { box-shadow: var(--g-float); }
+
+/* Icon-only, as in the store screenshots: the label names the tab for assistive technology only. */
+.g-tabbar .lg-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.g-tabbar .lg-tab-copy .lg-tab-label { display: none; }
+
+.tab-glyph { position: relative; display: flex; align-items: center; justify-content: center; }
+/* In the collapsed circle the badge rides on the glyph. */
+.tab-glyph > .badge { position: absolute; top: -7px; left: calc(50% + 8px); }
+/* On the bar it lies above every layer, where the old one was, top right of the chats glyph: in the
+   glyph it would be cut by the selected tab's clipped copy and paled by the selection's veil. */
+.g-tab-badge {
+  position: absolute; z-index: 3; top: 11px; left: calc(6px + (var(--g-bar-width) - 12px) / 3 * 1.5 + 8px);
+  display: flex; pointer-events: none;
+}
+/* The selected tab is drawn by glisse's tinted copy under the selection; colour alone (glisse) would
+   leave the avatar photo drawn twice, a hair apart. */
+.g-tabbar:not([data-away]) .lg-tab[data-selected] .tab-glyph { visibility: hidden; }
+/* The avatar's ring takes the selection's colour, like the glyphs. */
+.g-tabbar :is(.lg-tab-tint, .lg-tab-lensed) .tab-avatar,
+.g-tab-mini[data-tint] .tab-avatar { box-shadow: 0 0 0 2px currentColor; }
+
+/* The collapsed circle keeps the selection pill around the current tab (not while searching). */
+.g-tab-mini-pill { position: absolute; inset: 6px; border-radius: 50%; background: var(--lg-selection); }
+
+/* ── AirShare (AirShareSheet.tsx) ── */
+
+/* The lavender start button of the store screenshots, as filled glass: the lit rim over the old
+   gradient (both background layers, so the rim survives), the old type and glow. Opaque, so it does
+   without the backdrop filter, which would only cost a redraw. Same for the gradient Like button. */
+.lg-button.g-btn.g-airshare-start {
+  width: calc(100% - 48px); max-width: 420px; height: 58px; border-radius: 29px; padding: 0 20px;
+  font-size: 17px; font-weight: 800; color: #1a1440;
+  background-image: var(--lg-rim, none), linear-gradient(90deg, #c8bfff, #9a8af5);
+  box-shadow: 0 14px 30px rgb(140 120 245 / 0.35);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+/* "Searching…" / "Found": a frosted glass capsule in place of the start button (above), green rim
+   once someone is found. */
+.lg-glass.g-airshare-pill { border: 0; border-radius: 29px; background-color: var(--lg-glass); background-image: var(--lg-rim, none); background-size: 100% 100%; }
+.lg-glass.g-airshare-pill.found { box-shadow: inset 0 0 0 1px rgb(52 199 89 / 0.5), 0 1px 3px var(--lg-drop); }
+/* Skip / Like on the found player's card. */
+.lg-button.g-btn.g-airshare-btn { flex: 1; height: 52px; border-radius: 26px; gap: 8px; font-size: 15px; font-weight: 600; }
+.lg-button.g-airshare-btn > svg { width: 17px; height: 17px; }
+.lg-button.g-btn.g-airshare-btn.like {
+  color: #fff; background-image: var(--lg-rim, none), var(--accent-grad);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+
+/* ── Story viewer (StoryViewer.tsx): dark glass on the story (its root is data-theme="dark") ── */
+
+.lg-button.g-story-close { position: relative; z-index: 2; }
+/* Desktop only, beside the phone-sized stage (global.css shows the stage from 760×760). */
+.lg-button.g-story-nav { display: none; position: relative; z-index: 1; }
+@media (min-width: 760px) and (min-height: 760px) {
+  .lg-button.g-story-nav { display: inline-flex; }
+}
+/* The white call to action, as opaque glass: the rim over white, the label in the story's accent
+   darkened as far as white needs (StoryViewer.tsx). */
+.lg-button.g-btn.g-story-cta {
+  width: 100%; height: 50px; margin-top: 26px; border-radius: 25px; position: relative; z-index: 2;
+  font-size: 15px; font-weight: 700; background-color: #fff;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+
+/* ── Search (SearchScreen.tsx) ── */
+
+/* Frosted (above). WebKit draws a type="search" input as a native search field with its own padding
+   and decoration; glisse hides only the cancel button. */
+.g-search-screen-field input { -webkit-appearance: none; appearance: none; }
+.g-search-screen-field input::-webkit-search-decoration { -webkit-appearance: none; }

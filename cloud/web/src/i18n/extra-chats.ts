@@ -1,4 +1,4 @@
-// Additional strings for the chats screens (ru / en / uk / be).
+// Additional strings for the chats screens and the linked-accounts sheet (ru / en / uk / be).
 type Dict = Record<string, string>;
 
 export const chatsStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
@@ -10,6 +10,7 @@ export const chatsStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "chat.delete.confirm": "Удалить чат? Он исчезнет из вашего списка до нового сообщения.",
     "chat.deleted": "Чат удалён",
     "chat.you": "Вы: ",
+    "profile.link.short": "Привязать",
   },
   en: {
     "chats.request.skills": "wants to connect on skills",
@@ -19,6 +20,7 @@ export const chatsStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "chat.delete.confirm": "Delete this chat? It disappears from your list until a new message arrives.",
     "chat.deleted": "Chat deleted",
     "chat.you": "You: ",
+    "profile.link.short": "Link",
   },
   uk: {
     "chats.request.skills": "хоче познайомитися за навичками",
@@ -28,6 +30,7 @@ export const chatsStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "chat.delete.confirm": "Видалити чат? Він зникне зі списку до нового повідомлення.",
     "chat.deleted": "Чат видалено",
     "chat.you": "Ви: ",
+    "profile.link.short": "Прив'язати",
   },
   be: {
     "chats.request.skills": "хоча пазнаёміцца па навыках",
@@ -37,5 +40,6 @@ export const chatsStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "chat.delete.confirm": "Выдаліць чат? Ён знікне са спіса да новага паведамлення.",
     "chat.deleted": "Чат выдалены",
     "chat.you": "Вы: ",
+    "profile.link.short": "Прывязаць",
   },
 };

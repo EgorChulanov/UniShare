@@ -1,1 +1,130 @@
-/* Liquid Glass (glisse) theme: our palette mapped onto its --lg-* variables, shared overrides. */
+/* Liquid Glass (glisse): our palette mapped onto its --lg-* variables, and the shared sizing of the
+   glass controls in components/ui.tsx (Segmented, Toggle, GlassButton, GlassIconButton, SearchInput,
+   GlassMenu, GlassSurface). glisse's own variables sit in zero-specificity :where() rules, so these
+   win. They are scoped the way glisse scopes its own: :root is the light default and any
+   [data-theme] element sets its theme, so chrome on always-dark art (the profile card, the swipe
+   card) can be wrapped in data-theme="dark" and gets the dark glass in the light theme too. Hence
+   literal colours rather than our tokens, which only :root defines; glisse also reads --lg-edge
+   through a canvas, which needs a plain colour. Its numeric lens settings (--lg-lens-shine,
+   --lg-rim-shine) follow data-theme in glisse's own rules. */
+
+:root,
+[data-theme="light"] {
+  --lg-foreground: #000;
+  --lg-muted: rgba(60, 58, 76, 0.62);
+  --lg-glass: rgb(253 252 255 / 0.62);
+  --lg-glass-active: rgb(232 229 246 / 0.88);
+  --lg-edge: rgb(40 28 120 / 0.09);
+  --lg-drop: rgb(40 28 120 / 0.10);
+  --lg-segment-track: rgb(110 96 190 / 0.12);
+  --lg-segment-thumb: #fff;
+  --lg-segment-label: #000;
+  --lg-surface: rgb(252 251 255 / 0.9);
+  --lg-surface-edge: rgb(40 28 120 / 0.09);
+  --lg-shadow: rgb(30 20 80 / 0.18);
+  --lg-highlight: rgb(92 72 223 / 0.10);
+  --lg-separator: rgba(60, 60, 67, 0.18);
+  --lg-destructive: #ff3b30;
+  --lg-track: rgb(60 56 90 / 0.22);
+  --lg-on: #5c48df;
+  --lg-fill: #5c48df;
+  --lg-ring: rgb(92 72 223 / 0.6);
+  /* Ours: the selected tab's tint (--tab-tint) and the white thumb's lift on a light track. */
+  --g-tab-tint: #007aff;
+  --g-thumb-shadow: 0 2px 7px rgb(40 28 120 / 0.16), 0 0 0 0.5px rgb(0 0 0 / 0.04);
+}
+
+/* On #0D0B19 the glass is tinted violet like our .material; the "on" violet is a step lighter than
+   --primary so a switch still reads at 3:1 on the dark rows (--card), and white on it stays 5:1. */
+[data-theme="dark"] {
+  --lg-foreground: #fff;
+  --lg-muted: #94929d;
+  --lg-glass: rgb(46 41 72 / 0.6);
+  --lg-glass-active: rgb(74 67 110 / 0.68);
+  --lg-edge: rgb(255 255 255 / 0.10);
+  --lg-drop: rgb(0 0 0 / 0.22);
+  --lg-segment-track: transparent;
+  --lg-segment-thumb: rgb(232 228 255 / 0.24);
+  --lg-segment-label: #fff;
+  --lg-surface: rgb(33 30 50 / 0.9);
+  --lg-surface-edge: rgb(255 255 255 / 0.12);
+  --lg-shadow: rgb(0 0 0 / 0.45);
+  --lg-highlight: rgb(164 150 247 / 0.16);
+  --lg-separator: rgba(86, 82, 104, 0.6);
+  --lg-destructive: #ff453a;
+  --lg-track: rgb(150 144 180 / 0.32);
+  --lg-on: #6a55e8;
+  --lg-fill: #6a55e8;
+  --lg-ring: rgb(164 150 247 / 0.85);
+  --g-tab-tint: #4699ff;
+  --g-thumb-shadow: none;
+}
+
+/* Lite glass on low-end phones (ui.tsx sets data-glass): glisse sets each glass's refraction as an
+   inline --lg-filter, which only !important outranks; the frost and rim stay. A held tab or segment
+   keeps its lens. */
+:root[data-glass="lite"] .lg-glass:not(.lg-tab-lens) { --lg-filter: saturate(1.5) !important; }
+
+/* Our type in every glisse control (they inherit the font, which a parent could change). */
+.lg-button,
+.lg-tab-bar,
+.lg-segmented,
+.lg-input,
+.lg-menu-card {
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+}
+.lg-button { font-weight: 600; }
+/* 16px: iOS zooms into smaller fields on focus. */
+.lg-input input { font-size: 16px; font-weight: 500; }
+.lg-tab-bar[data-icons] { --lg-tab-selected: var(--g-tab-tint); }
+
+/* ── Segmented: glisse's control stretched to its host (ui.tsx sets --lg-tab-width) ── */
+
+.g-segmented { display: flex; justify-content: center; flex: 1 1 0%; min-width: 0; width: 100%; }
+.g-segmented > .lg-segmented { --lg-tab-height: 40px; --lg-thumb-inset: 3px; display: flex; }
+.g-segmented .lg-segmented :is(.lg-tab, .lg-tab-copy) { padding: 0 6px; font-size: 14px; font-weight: 600; }
+.g-segmented .lg-segmented :is(.lg-tab, .lg-tab-copy)[data-selected] { font-weight: 700; }
+.g-segmented[data-compact] .lg-segmented :is(.lg-tab, .lg-tab-copy) { padding: 0 3px; font-size: 13px; }
+.g-segmented[data-compact] .lg-segmented :is(.lg-tab, .lg-tab-copy)[data-selected] { font-weight: 600; }
+.g-segmented .lg-segmented-thumb { box-shadow: var(--g-thumb-shadow); }
+/* A 44px hit area on the 40px control. */
+.g-segmented .lg-tab::before { content: ""; position: absolute; inset: -2px 0; }
+
+/* ── GlassButton: a text capsule as tall as our nav-bar buttons ── */
+
+.lg-button.g-btn { height: 44px; padding: 0 16px; border-radius: 22px; font-size: 16px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+.lg-button.g-btn[data-icon] { padding-left: 13px; }
+.lg-button.g-btn.small { height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; }
+.lg-button.g-btn.small::before { content: ""; position: absolute; inset: -4px 0; }
+/* Phones: slimmer capsules so a title like "Редактировать" still fits between Cancel and Save. */
+@media (max-width: 430px) {
+  .lg-button.g-btn:not(.small) { padding: 0 13px; font-size: 15px; }
+}
+
+/* ── GlassIconButton: a circle of --g-size (44px), its glyph --g-icon; never under 44px to touch ── */
+
+.lg-button.g-icon-btn { width: var(--g-size, 44px); height: var(--g-size, 44px); padding: 0; border-radius: 50%; flex-shrink: 0; }
+.lg-button.g-icon-btn > svg { width: var(--g-icon, 20px); height: var(--g-icon, 20px); }
+.lg-button.g-icon-btn::before { content: ""; position: absolute; inset: min(0px, calc((var(--g-size, 44px) - 44px) / 2)); border-radius: 50%; }
+
+/* ── SearchInput ── */
+
+.lg-input.g-search { max-width: none; height: 44px; padding: 0 16px; border-radius: 22px; }
+.lg-input.g-search .lg-input-icon { width: 17px; height: 17px; }
+.lg-input.g-search.large { height: 56px; padding: 0 18px; border-radius: 22px; gap: 12px; }
+.lg-input.g-search.large input { font-size: 18px; }
+.lg-input.g-search.large .lg-input-icon { width: 20px; height: 20px; }
+
+/* ── GlassMenu: a 44px trigger; rows as tall as a touch target; the card as wide as its longest row ── */
+
+.g-menu { display: contents; }
+.g-menu .lg-menu > .lg-button { width: 44px; height: 44px; border-radius: 50%; }
+.g-menu .lg-menu.accent > .lg-button { color: var(--accent-text); }
+.lg-menu-card {
+  width: max-content; min-width: 210px; max-width: min(290px, calc(100vw - 32px)); border-radius: 22px;
+  font-size: 16px; font-weight: 500; transform-origin: calc(100% - 22px) 22px;
+}
+.lg-menu-card[data-align="start"] { transform-origin: 22px 22px; }
+.lg-menu-item { min-height: 44px; padding: 10px 14px; gap: 12px; border-radius: 16px; }
+.lg-menu-item > svg { width: 18px; height: 18px; }
+.lg-menu-plate { border-radius: 16px; }

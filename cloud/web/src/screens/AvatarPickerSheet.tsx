@@ -2,15 +2,15 @@
 // Like choosing an avatar on PSN, but with the official store art the app already shows as
 // game covers and avatars drawn for UniShare; no console makers' avatar files are used.
 import { motion } from "framer-motion";
-import { ChevronRight, ImagePlus, Search, X } from "lucide-react";
+import { ChevronRight, ImagePlus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { AVATAR_PRESETS, AVATAR_PRESET_PREFIX, isAvatarArtUrl, normalizeGameName, steamPortraitUrl, type GameSearchResult } from "@unishare/shared";
 import { useApp } from "../app/store";
 import { api, compressImage } from "../lib/api";
 import { errorMessage, useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { Avatar, PresetAvatar, SelectedDot, Sheet, Spinner, useEscape } from "../components/ui";
-import { gameKey } from "../components/GamePicker";
+import { Avatar, GlassButton, PresetAvatar, SearchInput, SelectedDot, Sheet, Spinner, useEscape } from "../components/ui";
+import { SearchSpinner, gameKey } from "../components/GamePicker";
 import { tagFor } from "./ProfileScreen";
 
 export type AvatarChoice = { kind: "url"; url: string } | { kind: "file"; blob: Blob };
@@ -150,14 +150,15 @@ export function AvatarPickerSheet({ onChoose, onClose, current }: { onChoose?(ch
       title={t("avatar.title")}
       onClose={close}
       lead={
-        <button className="btn-plain secondary" onClick={close}>
+        <GlassButton className="gp-secondary gp-flat" onClick={close}>
           {t("cancel")}
-        </button>
+        </GlassButton>
       }
       trail={
-        <button className="btn-plain" style={{ fontWeight: 700 }} disabled={!choice || saving} onClick={() => void save()}>
-          {saving ? <Spinner size={18} /> : t("done")}
-        </button>
+        <GlassButton accent className="gp-flat gp-busy" data-busy={saving || undefined} disabled={!choice || saving} onClick={() => void save()}>
+          {t("done")}
+          {saving && <Spinner size={18} />}
+        </GlassButton>
       }
     >
       <div className="container avatar-picker">
@@ -174,11 +175,11 @@ export function AvatarPickerSheet({ onChoose, onClose, current }: { onChoose?(ch
             <h3>{t("avatar.games")}</h3>
             <p>{t("avatar.games.hint")}</p>
           </div>
-          <label className="search-field compact glass">
-            <Search size={18} strokeWidth={2.4} />
-            <input
+          <SearchSpinner busy={searching}>
+            <SearchInput
+              className="gp-flat gp-search-field"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={setQuery}
               placeholder={t("avatar.search")}
               aria-label={t("avatar.search")}
               enterKeyHint="search"
@@ -186,13 +187,7 @@ export function AvatarPickerSheet({ onChoose, onClose, current }: { onChoose?(ch
               autoCorrect="off"
               spellCheck={false}
             />
-            {searching && <Spinner size={16} />}
-            {query && (
-              <button className="icon-circle" style={{ width: 24, height: 24 }} onClick={() => setQuery("")} aria-label={t("common.close")}>
-                <X size={13} strokeWidth={3} />
-              </button>
-            )}
-          </label>
+          </SearchSpinner>
           {searchActive && results === null ? (
             <div className="avatar-grid" aria-hidden>
               {Array.from({ length: 8 }, (_, index) => (
