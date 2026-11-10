@@ -1,6 +1,5 @@
 // FeedView.swift + FeedCardsOverlay.swift + SkillCardsOverlay.swift + CommunityStoriesRail.
 import { AnimatePresence, animate, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
-import { Radio, Heart, UsersRound, X } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { create } from "zustand";
 import type { DiscoveryKind, ProfileCard, Story } from "@unishare/shared";
@@ -9,6 +8,7 @@ import { api } from "../lib/api";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
 import { GlassIconButton, Segmented, Spinner } from "../components/ui";
+import { IconAirShare, IconLike, IconPass, IconTeammates } from "../components/icons";
 import { ProfileCardFace } from "../components/ProfileCardFace";
 import { StoryGlyph } from "./StoryViewer";
 
@@ -146,7 +146,7 @@ export function FeedScreen() {
         const result = await api.swipe(card.uid, kind, decision);
         if (result.matched && result.chatId) {
           platform.haptic("success");
-          useApp.getState().toast(`${t("feed.swipe.match")} · ${card.username}`, "success");
+          useApp.getState().toast(t("feed.match.toast", card.username), "success");
           void useApp.getState().loadChats();
         }
       } catch (error) {
@@ -225,8 +225,8 @@ export function FeedScreen() {
           {/* As tall as the segmented control beside it; the tap area stays 44px. */}
           <GlassIconButton
             size={40}
-            icon={<Radio strokeWidth={2.4} />}
-            style={{ ["--g-icon" as string]: "19px" }}
+            icon={<IconAirShare strokeWidth={2.2} />}
+            style={{ ["--g-icon" as string]: "21px" }}
             onClick={() => push({ type: "airshare" })}
             aria-label={t("feed.airshare.nearby")}
           />
@@ -239,7 +239,7 @@ export function FeedScreen() {
             </div>
           ) : cards.length === 0 ? (
             <div className="center col" style={{ height: "100%", gap: 14, textAlign: "center", padding: 28 }}>
-              <UsersRound size={42} strokeWidth={1.8} />
+              <IconTeammates size={40} className="secondary" />
               <div style={{ fontSize: 19, fontWeight: 700 }}>{t("feed.empty")}</div>
               <div className="secondary" style={{ fontSize: 14, fontWeight: 500 }}>{t("feed.empty.subtitle")}</div>
             </div>
@@ -344,12 +344,12 @@ const SwipeCard = forwardRef<SwipeHandle, {
         <>
           <motion.div className="swipe-indicator" style={{ opacity: likeOpacity }}>
             <span className="swipe-badge like">
-              <Heart size={58} fill="#fff" color="#fff" />
+              <IconLike size={60} filled color="#fff" />
             </span>
           </motion.div>
           <motion.div className="swipe-indicator" style={{ opacity: passOpacity }}>
             <span className="swipe-badge pass">
-              <X size={64} color="#fff" strokeWidth={3.4} />
+              <IconPass size={60} color="#fff" strokeWidth={2.6} />
             </span>
           </motion.div>
         </>

@@ -3,17 +3,17 @@
 // popular games to tap while the search is empty, and search results as a cover grid.
 // Results come from the API (RAWG when configured, Steam and the offline catalog otherwise).
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, Heart, Plus, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Plus, X } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { PLATFORM_INFO, normalizeGameName, sanitizeGameName, type GameSearchResult, type GameTag, type Platform } from "@unishare/shared";
+import { normalizeGameName, sanitizeGameName, type GameSearchResult, type GameTag, type Platform } from "@unishare/shared";
 import { api } from "../lib/api";
 import { useApp } from "../app/store";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { GameArt, GlassIconButton, PlatformGlyph, SearchInput, SelectedDot, Spinner } from "./ui";
+import { GameArt, GlassIconButton, PlatformGlyph, SearchInput, SelectedDot, Spinner, platformName } from "./ui";
 
-/** Shared with nothing else: the search tab keeps its own copy for the marquee. */
-const popularCache: { games: GameSearchResult[] | null } = { games: null };
+/** Popular lists by scope ("" is the general one, otherwise a platform); the search tab keeps its own copy for the marquee. */
+const popularCache = new Map<string, GameSearchResult[]>();
 const POPULAR_SHOWN = 12;
 const RESULTS_SHOWN = 12;
 
@@ -32,6 +32,7 @@ export function GamePicker({
   limit = 30,
   chipColor,
   placeholder,
+  platform: scope,
 }: {
   selected: GameTag[];
   onToggle(tag: GameTag): void;
@@ -39,6 +40,8 @@ export function GamePicker({
   /** Platform colour for the picked games (edit sheet); the primary violet otherwise. */
   chipColor?: string;
   placeholder?: string;
+  /** Search and suggestions of one platform (its own popular list and store search). */
+  platform?: Platform;
 }) {
   const t = useT();
   const [query, setQuery] = useState("");
@@ -47,25 +50,25 @@ export function GamePicker({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   // null while loading.
-  const [popular, setPopular] = useState<GameSearchResult[] | null>(popularCache.games);
+  const cacheKey = scope ?? "";
+  const [popular, setPopular] = useState<GameSearchResult[] | null>(popularCache.get(cacheKey) ?? null);
   const requestId = useRef(0);
   const selectedKeys = new Set(selected.map((game) => normalizeGameName(game.name)));
 
   useEffect(() => {
-    if (popularCache.games) return;
+    if (popularCache.has(cacheKey)) return;
     let cancelled = false;
-    api
-      .popularGames()
+    (scope ? api.platformPopular(scope) : api.popularGames())
       .then((games) => {
         // An empty answer (Steam unreachable) is not cached, so the next picker asks again.
-        if (games.length) popularCache.games = games;
+        if (games.length) popularCache.set(cacheKey, games);
         if (!cancelled) setPopular(games);
       })
       .catch(() => !cancelled && setPopular([]));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [cacheKey, scope]);
 
   useEffect(() => {
     const value = query.trim();
@@ -79,8 +82,7 @@ export function GamePicker({
     const id = ++requestId.current;
     setLoading(true);
     const timer = setTimeout(() => {
-      api
-        .searchGames(value)
+      (scope ? api.platformSearch(scope, value) : api.searchGames(value))
         .then((items) => {
           if (id !== requestId.current) return;
           setResults(items);
@@ -94,7 +96,7 @@ export function GamePicker({
         .finally(() => id === requestId.current && setLoading(false));
     }, 300);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, scope]);
 
   const toggle = (tag: GameTag) => {
     const isSelected = selectedKeys.has(normalizeGameName(tag.name));
@@ -189,7 +191,13 @@ export function GamePicker({
           <section className="picker-section">
             <div className="picker-head">
               <span className="title">
-                <Sparkles size={15} color="var(--accent-text)" fill="var(--accent-text)" /> {t("game.picker.popular")}
+                {scope ? (
+                  <>
+                    <PlatformGlyph platform={scope} size={15} /> {t("lib.picker.popular", platformName(scope))}
+                  </>
+                ) : (
+                  t("game.picker.popular")
+                )}
               </span>
             </div>
             <div className="cover-grid">
@@ -314,45 +322,5 @@ function CoverSkeletons({ count }: { count: number }) {
         </span>
       ))}
     </>
-  );
-}
-
-export interface GameTab {
-  id: Platform | "wanted";
-  label: string;
-  count: number;
-}
-
-/**
- * Platform tabs above the picker: brand glyph, name and how many games are picked there; the brand
- * pill slides to the selected one. They stay in the sheet's own material, not glass: they belong to
- * the content that scrolls, and each differently sized glass capsule cost Chromium a refraction map
- * and an SVG filter (four tabs were a third of the work of opening the edit sheet).
- */
-export function GamePlatformTabs({ tabs, active, onChange, label }: { tabs: GameTab[]; active: GameTab["id"]; onChange(id: GameTab["id"]): void; label: string }) {
-  return (
-    <div className="game-tabs gp-game-tabs h-scroll" role="tablist" aria-label={label}>
-      {tabs.map((tab) => {
-        const on = tab.id === active;
-        return (
-          <button
-            key={tab.id}
-            role="tab"
-            aria-selected={on}
-            className={`game-tab ${on ? "active" : ""} ${tab.id === "wanted" ? "wanted" : ""}`}
-            style={tab.id === "wanted" ? undefined : ({ ["--brand" as string]: PLATFORM_INFO[tab.id].color } as CSSProperties)}
-            onClick={() => {
-              if (!on) platform.haptic("light");
-              onChange(tab.id);
-            }}
-          >
-            {on && <motion.span layoutId="game-tab-pill" className="pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-            <span className="glyph">{tab.id === "wanted" ? <Heart size={14} strokeWidth={2.6} /> : <PlatformGlyph platform={tab.id} size={15} />}</span>
-            <span>{tab.label}</span>
-            {tab.count > 0 && <span className="count">{tab.count}</span>}
-          </button>
-        );
-      })}
-    </div>
   );
 }

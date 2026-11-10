@@ -1,17 +1,16 @@
 // Port of UniShare/Features/Profile/SettingsSheet.swift (List, inset grouped),
 // plus the web-only rows: linked accounts, bot notifications, home screen.
 import { AnimatePresence } from "framer-motion";
-import { Bell, Bug, Check, ChevronRight, FileText, Hand, Info, Link2, LogOut, Mail, ShieldCheck, Smartphone, Trash2, UserRound } from "lucide-react";
+import { Bell, Bug, Check, ChevronRight, FileText, Info, Link2, Lock, LogOut, Mail, MonitorSmartphone, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { IconInvite, IconPhone, Logo } from "../components/icons";
 import { useState, type ReactNode } from "react";
 import { useApp, type ThemeMode } from "../app/store";
-import { api, setToken } from "../lib/api";
+import { api } from "../lib/api";
 import { LANGUAGES, useI18n, useT, type Language } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { ActionSheet, GlassButton, PROVIDER_COLORS, ProviderIcon, Sheet, Spinner, Toggle } from "../components/ui";
-
-function legalUrl(file: string): string {
-  return new URL(`/legal/${file}`, window.location.origin).toString();
-}
+import { ActionSheet, PROVIDER_COLORS, ProviderIcon, Sheet, Spinner, Toggle } from "../components/ui";
+import { showLegal } from "./LegalSheet";
+import { invitesAvailable } from "../lib/invite";
 
 function CheckRow({ label, selected, onClick }: { label: string; selected: boolean; onClick(): void }) {
   return (
@@ -42,12 +41,14 @@ export function SettingsSheet() {
   const setProfile = useApp((state) => state.setProfile);
   const push = useApp((state) => state.push);
   const signOut = useApp((state) => state.signOut);
+  const accountDeleted = useApp((state) => state.accountDeleted);
   const toast = useApp((state) => state.toast);
   const toastError = useApp((state) => state.toastError);
   const language = useI18n((state) => state.language);
   const setLanguage = useI18n((state) => state.setLanguage);
-  const [busy, setBusy] = useState<"notifications" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"notifications" | "delete" | "sessions" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmSessions, setConfirmSessions] = useState(false);
 
   const provider = platform.kind === "telegram" ? "telegram" : platform.kind === "vk" ? "vk" : null;
   const identity = provider ? profile.identities.find((item) => item.provider === provider) : undefined;
@@ -64,13 +65,16 @@ export function SettingsSheet() {
     }
   };
 
-  const enableNotifications = async () => {
-    if (!provider || !platform.requestNotifications) return;
+  // On: the host asks for the permission (Telegram: write access for the bot, VK: messages from
+  // the community). Off: the server stops writing at once; nothing has to be revoked in the host.
+  const setNotifications = async (enabled: boolean) => {
+    if (!provider || !platform.requestNotifications || busy === "notifications") return;
     setBusy("notifications");
     try {
-      const allowed = await platform.requestNotifications(config?.vkGroupId ?? null);
+      const allowed = enabled ? await platform.requestNotifications(config?.vkGroupId ?? null) : false;
       setProfile(await api.setNotifications(provider, allowed));
       if (allowed) toast(t("common.saved"), "success");
+      else if (!enabled) toast(t("settings.notifications.off"));
     } catch (error) {
       toastError(error);
     } finally {
@@ -91,10 +95,24 @@ export function SettingsSheet() {
     setBusy("delete");
     try {
       await api.deleteAccount();
-      setToken(null);
-      window.location.reload();
+      // The website returns to the sign-in page; Telegram and VK show a goodbye screen (a reload
+      // there would sign in again and create a new account straight away).
+      accountDeleted();
     } catch (error) {
       toastError(error);
+      setBusy(null);
+    }
+  };
+
+  const signOutOthers = async () => {
+    setConfirmSessions(false);
+    setBusy("sessions");
+    try {
+      const { revoked } = await api.logoutAll();
+      toast(revoked > 0 ? t("settings.sessions.done", revoked) : t("settings.sessions.none"), "success");
+    } catch (error) {
+      toastError(error);
+    } finally {
       setBusy(null);
     }
   };
@@ -156,6 +174,7 @@ export function SettingsSheet() {
               </span>
             }
           />
+          {invitesAvailable(config) && <LinkRow icon={<IconInvite size={20} />} label={t("invite.entry")} onClick={() => push({ type: "invite" })} />}
           <div className="group-row with-icon">
             <span className="ico">
               <UserRound size={20} />
@@ -169,27 +188,35 @@ export function SettingsSheet() {
                 <Bell size={20} />
               </span>
               <span className="grow">{t("settings.notifications")}</span>
-              {identity?.canMessage ? (
-                <Check size={18} strokeWidth={2.6} color="var(--green)" />
-              ) : (
-                <GlassButton small accent className="gs-busy" data-busy={busy === "notifications" || undefined} onClick={() => void enableNotifications()} disabled={busy === "notifications"}>
-                  {t("settings.notifications.enable")}
-                  {busy === "notifications" && <Spinner size={16} />}
-                </GlassButton>
-              )}
+              {busy === "notifications" && <Spinner size={16} />}
+              <Toggle on={Boolean(identity?.canMessage)} onChange={(value) => void setNotifications(value)} label={t("settings.notifications")} />
             </div>
           )}
-          {platform.canAddToHomeScreen() && <LinkRow icon={<Smartphone size={20} />} label={t("settings.home")} onClick={() => void platform.addToHomeScreen?.()} />}
+          {platform.canAddToHomeScreen() && <LinkRow icon={<IconPhone size={20} />} label={t("settings.home")} onClick={() => void platform.addToHomeScreen?.()} />}
+          <button className="group-row with-icon" disabled={busy === "sessions"} onClick={() => setConfirmSessions(true)}>
+            <span className="ico">
+              <MonitorSmartphone size={20} />
+            </span>
+            <span className="grow">{t("settings.sessions")}</span>
+            {busy === "sessions" && <Spinner size={16} />}
+          </button>
         </div>
-        <div className="group-footer">{t("settings.contact.hint")}</div>
+        <div className="group-footer">
+          {t("settings.contact.hint")}
+          {notificationsAvailable && provider && ` ${t(`settings.notifications.hint.${provider}`)}`}
+        </div>
 
         <div className="group-title">{t("settings.about")}</div>
         <div className="group">
           <LinkRow icon={<Info size={20} />} label={t("transparency.title")} onClick={() => push({ type: "transparency" })} />
-          <LinkRow icon={<Hand size={20} />} label={t("settings.privacy")} onClick={() => platform.openLink(config?.privacyUrl ?? legalUrl("privacy.html"))} />
-          <LinkRow icon={<FileText size={20} />} label={t("settings.terms")} onClick={() => platform.openLink(config?.termsUrl ?? legalUrl("terms.html"))} />
+          <LinkRow icon={<Lock size={20} />} label={t("settings.privacy")} onClick={() => showLegal("privacy")} />
+          <LinkRow icon={<FileText size={20} />} label={t("settings.terms")} onClick={() => showLegal("terms")} />
           <LinkRow icon={<Bug size={20} />} label={t("settings.bug")} onClick={() => push({ type: "bug" })} />
-          <LinkRow icon={<Mail size={20} />} label={t("settings.support")} onClick={() => platform.openLink(legalUrl("support.html"))} />
+          <LinkRow icon={<Mail size={20} />} label={t("settings.support")} onClick={() => showLegal("support")} />
+        </div>
+        <div className="brand-line">
+          <Logo size={18} />
+          <span>{t("app.name")}</span>
         </div>
 
         <div className="group" style={{ marginTop: 34 }}>
@@ -213,6 +240,15 @@ export function SettingsSheet() {
             actions={[{ label: t("settings.delete.confirm"), destructive: true, onSelect: () => void deleteAccount() }]}
             cancelLabel={t("settings.delete.cancel")}
             onCancel={() => setConfirmDelete(false)}
+          />
+        )}
+        {confirmSessions && (
+          <ActionSheet
+            title={t("settings.sessions.title")}
+            message={t("settings.sessions.message")}
+            actions={[{ label: t("settings.sessions"), destructive: true, onSelect: () => void signOutOthers() }]}
+            cancelLabel={t("settings.delete.cancel")}
+            onCancel={() => setConfirmSessions(false)}
           />
         )}
       </AnimatePresence>

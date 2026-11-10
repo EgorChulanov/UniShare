@@ -154,8 +154,10 @@ test("picking replaces an uploaded photo and deletes its file", { skip: !hasData
 test("picks are rate limited per user", { skip: !hasDatabase }, async () => {
   const token = await signIn("avatar_spammer");
   let limited = 0;
+  // Invite tier presets are locked for a fresh account (referrals.test.ts covers them).
+  const free = AVATAR_PRESETS.filter((preset) => !preset.unlock);
   for (let index = 0; index < 32; index += 1) {
-    const response = await pick(token, `preset:${AVATAR_PRESETS[index % AVATAR_PRESETS.length].id}`);
+    const response = await pick(token, `preset:${free[index % free.length].id}`);
     if (response.status === 429) limited += 1;
     else assert.equal(response.status, 200);
   }
@@ -259,7 +261,9 @@ test("PATCH /api/me only takes presets, game art and the user's own photos", { s
   const legacy = "https://legacy.example/old-avatar.png";
   await setStoredAvatar(uid, legacy);
   assert.equal((await patch(legacy)).status, 200);
-  assert.equal(await stored(), legacy);
+  // ...but a host outside the allowlists is no longer handed out to clients (sanitized on read).
+  assert.equal(await stored(), null);
+  assert.equal((await pool.query(`select avatar_url from users where uid = $1`, [uid])).rows[0].avatar_url, legacy);
 
   const rejected: unknown[] = [
     "https://example.com/pixel.gif",
@@ -280,7 +284,9 @@ test("PATCH /api/me only takes presets, game art and the user's own photos", { s
     assert.equal(response.status, 400, `accepted ${JSON.stringify(value)}`);
     assert.equal(response.body.code, "invalid_avatar");
   }
-  assert.equal(await stored(), legacy);
+  const inDatabase = async () => (await pool.query(`select avatar_url from users where uid = $1`, [uid])).rows[0].avatar_url;
+  assert.equal(await inDatabase(), legacy);
   // A patch without avatarUrl leaves it alone.
-  assert.equal((await call("PATCH", "/api/me", token, { status: "hi" })).body.avatarUrl, legacy);
+  assert.equal((await call("PATCH", "/api/me", token, { status: "hi" })).status, 200);
+  assert.equal(await inDatabase(), legacy);
 });

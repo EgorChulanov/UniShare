@@ -2,6 +2,7 @@
 // Screens never talk to Telegram/VK directly, so the same UI runs everywhere
 // and a future native shell (Capacitor) only needs another adapter here.
 import type { ClientPlatform } from "@unishare/shared";
+import { isVkLaunch, vkBoot, type VkConfig } from "./vk-boot";
 
 export type Haptic = "light" | "medium" | "heavy" | "selection" | "success" | "error" | "warning";
 export type ColorScheme = "light" | "dark";
@@ -62,6 +63,37 @@ export interface PlatformAdapter {
   setClosingConfirmation(enabled: boolean): void;
   /** Device location for AirShare (null when unavailable or denied). */
   getLocation(): Promise<GeoPoint | null>;
+  /**
+   * Small flags that should follow the person, not the device (accepted terms): VK storage,
+   * Telegram cloud storage, the browser's storage on the web. Empty string and null both mean "not set".
+   */
+  recall(key: string): Promise<string | null>;
+  remember(key: string, value: string): Promise<void>;
+  /** A link to the app opened while it is already running (VK brings back a cached app and sends only the new fragment). */
+  onDeepLink?(listener: (payload: string) => void): void;
+}
+
+function localFlag(key: string): string | null {
+  try {
+    return localStorage.getItem(`unishare.${key}`) || null;
+  } catch {
+    return null;
+  }
+}
+
+function setLocalFlag(key: string, value: string): void {
+  try {
+    if (value) localStorage.setItem(`unishare.${key}`, value);
+    else localStorage.removeItem(`unishare.${key}`);
+  } catch {
+    /* storage can be unavailable in some webviews */
+  }
+}
+
+/** A dark page gets light status bar icons and the other way round. */
+function isDarkColor(hex: string): boolean {
+  const value = hex.replace("#", "");
+  return (parseInt(value.slice(0, 2), 16) * 299 + parseInt(value.slice(2, 4), 16) * 587 + parseInt(value.slice(4, 6), 16) * 114) / 1000 < 128;
 }
 
 // ── Telegram ────────────────────────────────────────────────────────────────
@@ -93,6 +125,11 @@ interface TelegramWebApp {
   safeAreaInset?: { top: number; bottom: number; left: number; right: number };
   contentSafeAreaInset?: { top: number; bottom: number; left: number; right: number };
   isFullscreen?: boolean;
+  CloudStorage?: {
+    getItem(key: string, callback: (error: string | null, value?: string) => void): void;
+    setItem(key: string, value: string, callback?: (error: string | null) => void): void;
+    removeItem(key: string, callback?: (error: string | null) => void): void;
+  };
   LocationManager?: {
     isInited: boolean;
     isLocationAvailable: boolean;
@@ -115,8 +152,28 @@ declare global {
   }
 }
 
+/**
+ * A Telegram launch needs a Telegram container, not just a #tgWebAppData hash: anyone can put signed
+ * init data of their own account into a link, and a browser that followed it would be signed in to
+ * that account in place of its own (login fixation). Native clients inject TelegramWebviewProxy (old
+ * Windows clients window.external.notify); Telegram Web opens the Mini App in an iframe, and the
+ * server's frame-ancestors policy lets only Telegram and VK frame the app.
+ */
 function isTelegramLaunch(): boolean {
-  return /tgWebApp(Data|Platform|Version)/.test(window.location.hash) || Boolean(window.TelegramWebviewProxy);
+  if (window.TelegramWebviewProxy) return true;
+  const external = window.external as { notify?: unknown } | undefined;
+  if (external && typeof external.notify === "function") return true;
+  if (!/tgWebApp(Data|Platform|Version)/.test(window.location.hash)) return false;
+  let framed = false;
+  try {
+    framed = window.parent != null && window.parent !== window;
+  } catch {
+    framed = true;
+  }
+  if (!framed) return false;
+  // Chromium and Safari name the embedding page; Firefox does not and relies on frame-ancestors alone.
+  const parentOrigin = window.location.ancestorOrigins?.[0];
+  return !parentOrigin || /^https:\/\/([a-z0-9-]+\.)*telegram\.org$/.test(parentOrigin);
 }
 
 function loadScript(src: string): Promise<void> {
@@ -181,9 +238,10 @@ function telegramShim(): TelegramWebApp {
   };
 }
 
-function telegramAdapter(): PlatformAdapter {
+function telegramAdapter(): PlatformAdapter & { start(): Promise<void> } {
   let tg: TelegramWebApp;
   let backHandler: (() => void) | null = null;
+  let started: Promise<void> | null = null;
   const startFromHash = new URLSearchParams(window.location.hash.slice(1)).get("tgWebAppStartParam");
 
   const updateInsets = () => {
@@ -196,7 +254,12 @@ function telegramAdapter(): PlatformAdapter {
   return {
     kind: "telegram",
     os: "",
-    async init() {
+    // Runs once: boot() is called again after an auth error, and the event handlers must not pile up.
+    init() {
+      started ??= this.start();
+      return started;
+    },
+    async start() {
       if (!window.Telegram?.WebApp) {
         await Promise.race([
           loadScript("https://telegram.org/js/telegram-web-app.js?59"),
@@ -342,43 +405,128 @@ function telegramAdapter(): PlatformAdapter {
         else manager.init(read);
       });
     },
+    recall(key) {
+      const cloud = tg?.isVersionAtLeast("6.9") ? tg.CloudStorage : undefined;
+      if (!cloud) return Promise.resolve(localFlag(key));
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(localFlag(key)), 2500);
+        try {
+          cloud.getItem(key, (error, value) => {
+            clearTimeout(timer);
+            resolve(error ? localFlag(key) : value || localFlag(key));
+          });
+        } catch {
+          clearTimeout(timer);
+          resolve(localFlag(key));
+        }
+      });
+    },
+    async remember(key, value) {
+      setLocalFlag(key, value);
+      const cloud = tg?.isVersionAtLeast("6.9") ? tg.CloudStorage : undefined;
+      try {
+        if (value) cloud?.setItem(key, value);
+        else cloud?.removeItem(key);
+      } catch {
+        /* the local copy is enough */
+      }
+    },
   };
 }
 
 // ── VK ──────────────────────────────────────────────────────────────────────
-
-function isVkLaunch(): boolean {
-  const params = new URLSearchParams(window.location.search);
-  return params.has("vk_app_id") && params.has("sign");
-}
 
 /** VK Bridge promises never settle outside VK clients; cap the wait. */
 function withTimeout<T>(promise: Promise<T>, ms = 2500): Promise<T | null> {
   return Promise.race([promise.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 }
 
+/** Sites the app itself sends people to (Steam sign-in and its privacy page): opened as they are. */
+const VK_DIRECT_HOSTS = /(^|\.)(steamcommunity\.com|steampowered\.com)$/;
+
 function vkAdapter(): PlatformAdapter {
   const launch = window.location.search.slice(1);
   const params = new URLSearchParams(launch);
+  const vkPlatform = params.get("vk_platform") ?? "";
+  // The VK apps for Android and iOS (and VK Messenger); m.vk.com and vk.com run the app in a browser frame.
+  const native = /^mobile_(android|iphone|ipad)/.test(vkPlatform);
+  const ios = /^mobile_(iphone|ipad)/.test(vkPlatform);
+  const { bridge } = vkBoot;
+  const root = document.documentElement;
   let scheme: ColorScheme | null = null;
-  const listeners: ((scheme: ColorScheme) => void)[] = [];
-  let bridge: typeof import("@vkontakte/vk-bridge").default;
+  const schemeListeners: ((scheme: ColorScheme) => void)[] = [];
+  let deepLinkListener: ((payload: string) => void) | null = null;
+  let started: Promise<void> | null = null;
+  let canPin = false;
+  let swipeBack: boolean | null = null;
+  // Keyboard: VK reports it in insets.bottom. Some WebViews also shrink the page, so only the part
+  // of the keyboard that still covers the page is added as bottom padding.
+  let insets = { top: 0, bottom: 0 };
+  let fullHeight = window.innerHeight;
+  let fullWidth = window.innerWidth;
+
+  // In the mobile clients VK draws its own menu and close buttons over the top right corner of the
+  // app (cabinet option "Поверх окна"). styles/vk.css keeps our own controls out of that corner.
+  // If the cabinet is switched to "Над окном", add ?controls=above to the app URL there.
+  if (native && params.get("controls") !== "above") root.dataset.vkCapsule = "1";
+  // The page title of the website names the other places the app runs in; VK shows its own header.
+  document.title = "UniShare";
+
+  const applyInsets = () => {
+    if (window.innerWidth !== fullWidth) {
+      // Rotation: start measuring again.
+      fullWidth = window.innerWidth;
+      fullHeight = window.innerHeight;
+    }
+    fullHeight = Math.max(fullHeight, window.innerHeight);
+    const viewport = window.visualViewport;
+    // What the on-screen keyboard hides of the layout viewport (iOS keeps the page size and shrinks the visual viewport).
+    const covered = viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0;
+    const keyboard = insets.bottom > 120;
+    const reported = keyboard ? Math.max(0, insets.bottom - (fullHeight - window.innerHeight)) : insets.bottom;
+    const bottom = Math.max(reported, covered > 120 ? covered : 0);
+    root.style.setProperty("--vk-inset-top", `${Math.max(0, insets.top)}px`);
+    root.style.setProperty("--vk-inset-bottom", `${Math.round(bottom)}px`);
+  };
+
+  const applyConfig = (config: VkConfig | null) => {
+    if (!config) return;
+    if (config.insets) {
+      insets = { top: Number(config.insets.top) || 0, bottom: Number(config.insets.bottom) || 0 };
+      applyInsets();
+    }
+    const appearance = config.appearance;
+    if ((appearance === "dark" || appearance === "light") && appearance !== scheme) {
+      scheme = appearance;
+      schemeListeners.forEach((listener) => listener(appearance));
+    }
+  };
+  // The first VKWebAppUpdateConfig may already be here: vk-boot.ts asked for it before the bundle loaded.
+  applyConfig(vkBoot.config());
 
   return {
     kind: "vk",
-    os: params.get("vk_platform") ?? "",
-    async init() {
-      bridge = (await import("@vkontakte/vk-bridge")).default;
-      bridge.subscribe((event) => {
-        if (event.detail.type === "VKWebAppUpdateConfig") {
-          const appearance = (event.detail.data as { appearance?: string }).appearance;
-          if (appearance === "dark" || appearance === "light") {
-            scheme = appearance;
-            listeners.forEach((listener) => listener(appearance));
-          }
+    os: vkPlatform,
+    // Runs once: boot() is called again after an auth error.
+    init() {
+      started ??= (async () => {
+        vkBoot.listen((event) => {
+          if (event.type === "config") applyConfig(event.config);
+          else if (event.type === "fragment") deepLinkListener?.(event.fragment);
+          else window.dispatchEvent(new CustomEvent("unishare:visibility", { detail: event.visible }));
+        });
+        window.addEventListener("resize", applyInsets);
+        window.visualViewport?.addEventListener("resize", applyInsets);
+        window.visualViewport?.addEventListener("scroll", applyInsets);
+        await vkBoot.ready;
+        applyConfig(vkBoot.config());
+        if (/android/.test(vkPlatform) && native) {
+          void withTimeout(bridge.send("VKWebAppAddToHomeScreenInfo")).then((info) => {
+            canPin = Boolean(info?.is_feature_supported && !info.is_added_to_home_screen);
+          });
         }
-      });
-      await withTimeout(bridge.send("VKWebAppInit"));
+      })();
+      return started;
     },
     async signInPayload() {
       const info = await withTimeout(bridge.send("VKWebAppGetUserInfo"));
@@ -389,7 +537,11 @@ function vkAdapter(): PlatformAdapter {
       };
     },
     startParam() {
-      return window.location.hash.slice(1) || null;
+      // VK passes the text after # in location.hash and, in some launches, only as the last query parameter "hash".
+      return window.location.hash.slice(1) || params.get("hash") || null;
+    },
+    onDeepLink(listener) {
+      deepLinkListener = listener;
     },
     languageCode() {
       return params.get("vk_language");
@@ -398,23 +550,51 @@ function vkAdapter(): PlatformAdapter {
       return scheme;
     },
     onColorSchemeChange(listener) {
-      listeners.push(listener);
+      schemeListeners.push(listener);
     },
     applyColors(background) {
-      const dark = scheme === "dark";
-      bridge?.send("VKWebAppSetViewSettings", { status_bar_style: dark ? "light" : "dark", action_bar_color: background }).catch(() => undefined);
+      // Only the mobile clients have a status bar to paint. The icons follow OUR theme (the page
+      // colour), which the person may have set against VK's own theme.
+      if (!native) return;
+      const settings = { status_bar_style: isDarkColor(background) ? ("light" as const) : ("dark" as const), action_bar_color: background, navigation_bar_color: background };
+      void vkBoot.ready.then(() => bridge.send("VKWebAppSetViewSettings", settings)).catch(() => undefined);
     },
     haptic(type) {
-      if (!bridge) return;
+      // The browser versions reject every Taptic call.
+      if (!native) return;
       if (type === "selection") void bridge.send("VKWebAppTapticSelectionChanged").catch(() => undefined);
       else if (type === "success" || type === "error" || type === "warning") void bridge.send("VKWebAppTapticNotificationOccurred", { type }).catch(() => undefined);
       else void bridge.send("VKWebAppTapticImpactOccurred", { style: type }).catch(() => undefined);
     },
-    setBackButton() {
-      /* VK uses the system back gesture → history (handled by the router). */
+    setBackButton(visible) {
+      // Android: the system Back walks the WebView history, which the router already follows.
+      // iOS: the edge swipe closes the whole app unless VK is told to treat it as "back" while one
+      // of our screens is open.
+      if (!ios || swipeBack === visible) return;
+      swipeBack = visible;
+      void bridge.send("VKWebAppSetSwipeSettings", { history: visible }).catch(() => undefined);
     },
     openLink(url) {
-      window.open(url, "_blank", "noopener");
+      let target: URL;
+      try {
+        target = new URL(url, window.location.href);
+      } catch {
+        return;
+      }
+      const web = target.protocol === "https:" || target.protocol === "http:";
+      const direct = !web || target.origin === window.location.origin || /(^|\.)vk\.(com|ru|me)$/.test(target.hostname) || VK_DIRECT_HOSTS.test(target.hostname);
+      // Other sites open through VK's own "leaving VK" page (platform rule 2.5.4).
+      const href = direct ? target.href : `https://vk.com/away.php?to=${encodeURIComponent(target.href)}`;
+      // A real link pressed inside the tap handler: the VK clients catch it and open their in-app
+      // browser, where window.open may do nothing in a WebView.
+      const anchor = document.createElement("a");
+      anchor.href = href;
+      if (web) anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
     },
     async scanQr() {
       const result = await bridge.send("VKWebAppOpenCodeReader").catch(() => null);
@@ -431,10 +611,11 @@ function vkAdapter(): PlatformAdapter {
     },
     async addToHomeScreen() {
       const result = await bridge.send("VKWebAppAddToHomeScreen").catch(() => null);
+      if (result?.result) canPin = false;
       return Boolean(result?.result);
     },
     canAddToHomeScreen() {
-      return /android/.test(params.get("vk_platform") ?? "");
+      return canPin;
     },
     setClosingConfirmation() {
       /* not available */
@@ -454,6 +635,16 @@ function vkAdapter(): PlatformAdapter {
       );
       if (result === "denied") return null;
       return result ?? browserLocation();
+    },
+    // VK storage belongs to the VK account, so the answer is the same on every device; the browser's
+    // storage is often blocked inside the VK frame and serves only as a fallback.
+    async recall(key) {
+      const result = await withTimeout(bridge.send("VKWebAppStorageGet", { keys: [`unishare_${key}`] }));
+      return result?.keys?.[0]?.value || localFlag(key);
+    },
+    async remember(key, value) {
+      setLocalFlag(key, value);
+      await withTimeout(bridge.send("VKWebAppStorageSet", { key: `unishare_${key}`, value }));
     },
   };
 }
@@ -546,7 +737,15 @@ function webAdapter(): PlatformAdapter {
     getLocation() {
       return browserLocation();
     },
+    async recall(key) {
+      return localFlag(key);
+    },
+    async remember(key, value) {
+      setLocalFlag(key, value);
+    },
   };
 }
 
 export const platform: PlatformAdapter = isTelegramLaunch() ? telegramAdapter() : isVkLaunch() ? vkAdapter() : webAdapter();
+// For styles that apply inside one host only (styles/vk.css).
+document.documentElement.dataset.platform = platform.kind;

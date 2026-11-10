@@ -518,7 +518,7 @@ test("Telegram report buttons use the same checks and audit log", { skip: !hasDa
   const dismissLate = await bot.adminReportButton("555001", "rej", reportId);
   assert.equal(dismissLate.ok, false);
   assert.equal(dismissLate.toast, "Эту жалобу уже обработали.");
-  assert.match(dismissLate.html!, /\n\n🚫 <b>Забанен<\/b> · id [0-9a-f]{8}$/);
+  assert.match(dismissLate.html!, /\n\n<b>Забанен<\/b> · id [0-9a-f]{8}$/);
   assert.equal(dismissLate.open, false);
   assert.equal((await pool.query(`select state from reports where id = $1`, [reportId])).rows[0].state, "resolved");
 

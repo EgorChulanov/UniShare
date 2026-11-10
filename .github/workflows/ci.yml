@@ -7,6 +7,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The jobs only read the repository.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -15,7 +19,7 @@ jobs:
   backend-security:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Install PostgreSQL
         run: brew install postgresql@17
       - name: Validate migrations and RLS
@@ -24,8 +28,8 @@ jobs:
   backend-e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: supabase/setup-cli@v3
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 2.109.1
       - name: Run multi-user Supabase E2E
@@ -34,7 +38,7 @@ jobs:
   ios-tests:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Install tooling
         run: brew install xcodegen jq
       - name: Create public build configuration

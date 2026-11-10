@@ -1,6 +1,7 @@
 // Port of UniShare/Features/Chat/ChatView.swift.
 import { AnimatePresence, motion, useIsPresent } from "framer-motion";
-import { ArrowUp, BadgeCheck, CheckCircle2, ChevronLeft, ChevronRight, Clock, Flag, Images, ShieldCheck, Trash2, UserX } from "lucide-react";
+import { ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Clock, Flag, Images, Star, Trash2, UserX } from "lucide-react";
+import { IconSafety } from "../components/icons";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ComponentProps, type KeyboardEvent, type UIEvent } from "react";
 import type { MenuEntry } from "glisse";
 import type { ChatDetails, ChatMessage, DirectContact } from "@unishare/shared";
@@ -344,7 +345,7 @@ export function ChatView({ chatId, embedded, onClose }: { chatId: string; embedd
 
       <div className="messages" ref={listRef} onScroll={onScroll}>
         <div className="safety" style={{ marginBottom: 4 }}>
-          <ShieldCheck size={20} color="var(--accent-text)" style={{ flexShrink: 0 }} />
+          <IconSafety size={20} color="var(--accent-text)" style={{ flexShrink: 0 }} />
           <span>{t("chat.safety.notice")}</span>
         </div>
         {(loadingOlder || (loading && messages.length === 0)) && (
@@ -378,7 +379,7 @@ export function ChatView({ chatId, embedded, onClose }: { chatId: string; embedd
 
       {details?.canReview && messages.length > 0 && partner && (
         <button className="confirm-banner" onClick={() => useApp.getState().push({ type: "rating", chatId, uid: partner.uid, username: partner.username })}>
-          <BadgeCheck size={20} fill="var(--primary)" color="var(--bg)" />
+          <Star size={20} fill="var(--yellow)" color="var(--yellow)" />
           <span className="col grow" style={{ gap: 2 }}>
             <span style={{ fontSize: 13, fontWeight: 600 }}>{t("chat.review.title")}</span>
             <span className="secondary" style={{ fontSize: 11 }}>
@@ -473,7 +474,7 @@ const ChatHeader = memo(function ChatHeader({
     <header className={`nav-header chat-nav${embedded ? " embedded" : ""}`}>
       <div className="lead">{!embedded && <GlassIconButton icon={<ChevronLeft strokeWidth={2.6} />} onClick={onBack} aria-label={t("chat.back")} />}</div>
       <button className="principal" onClick={onOpenProfile} disabled={!partner}>
-        <Avatar url={partner?.avatarUrl} size={36} />
+        <Avatar url={partner?.avatarUrl} name={partner?.username} size={36} />
         <span className="col" style={{ minWidth: 0, alignItems: "flex-start", gap: 1 }}>
           <span className="ellipsis" style={{ fontSize: 17, fontWeight: 700, maxWidth: "100%" }}>
             {partner?.username ?? ""}

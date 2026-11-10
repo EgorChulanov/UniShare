@@ -1,5 +1,7 @@
 // HTTP/WebSocket contract between the UniShare API server and every client.
 import type { DiscoveryKind, Platform } from "./catalog";
+import type { PlatformAccount } from "./libraries";
+import type { InviteTierId, MyInvites, ReferralFriend } from "./referrals";
 
 export type AuthProvider = "telegram" | "vk" | "dev";
 export type ClientPlatform = "telegram" | "vk" | "web";
@@ -57,6 +59,10 @@ export interface MyProfile {
   isAdmin: boolean;
   /** Steam account linked for the library import, if any. */
   steam: SteamAccount | null;
+  /** Handles of the player's platform accounts (PSN ID, gamertag, friend code, …). */
+  platformAccounts: PlatformAccount[];
+  /** Invite program: own count, tier and boost (see GET /api/me/referrals for the rest). */
+  invites: MyInvites;
   /** Suggested values from the platform account for onboarding. */
   suggestions?: { username?: string | null; avatarUrl?: string | null };
 }
@@ -80,6 +86,10 @@ export interface ProfileCard {
   lastSeen: string | null;
   /** Providers the user signed in with; used for the platform icons. */
   providers: ("telegram" | "vk")[];
+  /** Platform handles. Only on GET /api/users/:uid, and only for the owner and people matched with them. */
+  platformAccounts?: PlatformAccount[];
+  /** Invite tier badge; null without one or when the owner hides it. The invite count is never public. */
+  inviteTier?: InviteTierId | null;
 }
 
 export type ProfileUpdate = Partial<{
@@ -97,6 +107,7 @@ export type ProfileUpdate = Partial<{
   language: string;
   allowDirectContact: boolean;
   onboardingComplete: boolean;
+  showInviteBadge: boolean;
 }>;
 
 export interface AuthResponse {
@@ -105,6 +116,8 @@ export interface AuthResponse {
   isNewUser: boolean;
   /** Present when the request carried a link token that was applied. */
   linked?: "telegram" | "vk";
+  /** Present when this sign-in attached the account to someone's invite. */
+  invitedBy?: ReferralFriend | null;
 }
 
 export interface SwipeResult {
@@ -216,6 +229,8 @@ export interface PublicConfig {
   telegramLoginWidget: boolean;
   /** Whether importing a Steam library is available (STEAM_API_KEY is set). */
   steamImport: boolean;
+  /** Whether importing Xbox games by gamertag is available (OPENXBL_API_KEY is set). */
+  xboxImport?: boolean;
   vkAppId: number | null;
   /** Community that sends VK notifications (VKWebAppAllowMessagesFromGroup). */
   vkGroupId: number | null;
@@ -224,6 +239,8 @@ export interface PublicConfig {
   privacyUrl: string;
   termsUrl: string;
   devAuth: boolean;
+  /** Invite program: `vk` says whether it is shown inside the VK Mini App (REFERRALS_VK). */
+  referrals?: { vk: boolean };
 }
 
 export interface LinkTokenResponse {
@@ -231,6 +248,25 @@ export interface LinkTokenResponse {
   expiresAt: string;
   telegramUrl: string | null;
   vkUrl: string | null;
+}
+
+// Security: account linking is confirmed explicitly (GET /api/link/preview, POST /api/link/confirm).
+/** What the confirmation dialog shows before a link token is applied. */
+export interface LinkPreview {
+  /** The UniShare profile the token belongs to. */
+  owner: { username: string; avatarUrl: string | null; providers: ("telegram" | "vk")[] };
+  /** The sign-in method of the current session that would be attached to it. */
+  provider: "telegram" | "vk" | null;
+  /** Name of the current platform account (for "link @name to ..."). */
+  identityName: string | null;
+  canLink: boolean;
+  /**
+   * Why linking is refused: "same_account" (already linked), "provider_already_linked" (the profile has
+   * another account of this platform), "profile_in_use" (this account already has its own profile and data),
+   * "no_identity" (the session was not created through Telegram or VK).
+   */
+  reason: "same_account" | "provider_already_linked" | "profile_in_use" | "no_identity" | null;
+  expiresAt: string;
 }
 
 export interface ApiErrorBody {
@@ -257,7 +293,9 @@ export type RealtimeEvent =
   | { type: "presence"; uid: string; isOnline: boolean }
   | { type: "typing"; chatId: string; uid: string }
   /** The own profile changed on the server (e.g. Steam linked); the client reloads /api/me. */
-  | { type: "profile_updated" };
+  | { type: "profile_updated" }
+  /** An invite of this account was confirmed. */
+  | { type: "referral"; friend: ReferralFriend; confirmed: number; tier: InviteTierId | null; tierReached: boolean; boostUntil: string | null };
 
 /** Client → server realtime events. */
 export type RealtimeCommand =

@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { TabBar as GlassTabBar } from "glisse";
-import { MessageCircle, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { resolvedTheme, useApp, useUnreadCount, type Overlay, type Tab } from "./store";
 import { platform } from "../platform/platform";
 import { useT } from "../i18n/i18n";
-import { Avatar, BrandBackground, CardStackIcon, GlassIconButton, Spinner, Toasts } from "../components/ui";
+import { Avatar, BrandBackground, GlassIconButton, Spinner, Toasts } from "../components/ui";
+import { IconChats, IconFeed, IconSearch } from "../components/icons";
 import { Landing, AuthErrorScreen } from "../screens/Landing";
 import { Onboarding } from "../screens/Onboarding";
 import { Greeting } from "../screens/Greeting";
@@ -18,7 +18,9 @@ import { ChatSheet } from "../screens/ChatView";
 import { AdminSheet } from "../screens/AdminSheet";
 import { BugReportSheet } from "../screens/BugReportSheet";
 import { SteamImportSheet } from "../screens/SteamImportSheet";
+import { LibrarySheet } from "../screens/LibrarySheets";
 import { AvatarPickerSheet } from "../screens/AvatarPickerSheet";
+import { InviteSheet } from "../screens/InviteSheet";
 import { StoryViewer } from "../screens/StoryViewer";
 import { SettingsSheet } from "../screens/SettingsSheet";
 import { EditProfileSheet, SubscriptionEditorSheet } from "../screens/EditProfileSheet";
@@ -28,6 +30,9 @@ import { LinkAccountsSheet } from "../screens/LinkSheet";
 import { ReportSheet } from "../screens/ReportSheet";
 import { RatingSheet } from "../screens/RatingSheet";
 import { TransparencySheet } from "../screens/TransparencySheet";
+// VK round: legal texts inside the app, and the confirmation an account-linking link ends in.
+import { LegalSheet } from "../screens/LegalSheet";
+import { LinkConfirmSheet } from "../screens/LinkConfirmSheet";
 
 let booted = false;
 const COLORS = { light: "#F6F5FA", dark: "#0D0B19" };
@@ -76,6 +81,8 @@ export function App() {
     <>
       <BrandBackground />
       <div className="app">{content}</div>
+      {/* Above every screen: an account-linking link can be opened before onboarding is finished. */}
+      <LinkConfirmSheet />
       <Toasts />
     </>
   );
@@ -163,8 +170,14 @@ function OverlayView({ overlay }: { overlay: Overlay }) {
       return <BugReportSheet />;
     case "steamImport":
       return <SteamImportSheet />;
+    case "library":
+      return <LibrarySheet view={overlay.view} list={overlay.list} />;
     case "avatar":
       return <AvatarPickerSheet />;
+    case "invite":
+      return <InviteSheet />;
+    case "legal":
+      return <LegalSheet doc={overlay.doc} />;
   }
 }
 
@@ -219,20 +232,26 @@ function TabBar() {
       {unread > 99 ? "99+" : unread}
     </span>
   );
-  // Icons sit in a span so glisse's 26px rule for a tab's own <svg> leaves our sizes alone.
+  // Icons sit in a span so glisse's 26px rule for a tab's own <svg> leaves our sizes alone. Each
+  // glyph carries its outline and its solid drawing; glass-nav.css shows the solid one where the
+  // tab is drawn selected (glisse's tinted copy, the lens, the collapsed circle).
+  const pair = (Icon: typeof IconFeed) => (
+    <>
+      <Icon size={27} className="tab-line" />
+      <Icon size={27} className="tab-solid" filled />
+    </>
+  );
   const glyph = (id: Exclude<Tab, "search">, withBadge = false): ReactNode =>
     id === "feed" ? (
-      <span className="tab-glyph">
-        <CardStackIcon />
-      </span>
+      <span className="tab-glyph">{pair(IconFeed)}</span>
     ) : id === "chats" ? (
       <span className="tab-glyph">
-        <MessageCircle size={27} strokeWidth={1.6} fill="currentColor" />
+        {pair(IconChats)}
         {withBadge && badge}
       </span>
     ) : (
       <span className="tab-glyph tab-avatar">
-        <Avatar url={profile?.avatarUrl} size={32} />
+        <Avatar url={profile?.avatarUrl} name={profile?.username} size={32} />
       </span>
     );
   const labels = { feed: t("tab.feed"), chats: t("tab.chats"), profile: t("tab.profile") };
@@ -306,7 +325,7 @@ function TabBar() {
           <GlassIconButton
             size={64}
             className="g-search-fab"
-            icon={<Search strokeWidth={2.6} />}
+            icon={<IconSearch strokeWidth={searching ? 2.6 : 2.2} />}
             style={{ ["--g-icon" as string]: "26px" }}
             tint={searching ? "var(--tab-tint)" : undefined}
             aria-label={t("search")}

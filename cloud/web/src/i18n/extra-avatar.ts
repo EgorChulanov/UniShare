@@ -2,11 +2,11 @@
 type Dict = Record<string, string>;
 
 const ru: Dict = {
-  "profile.card.hint.teammates": "Так тебя видят в ленте «Обмен». Нажми на анкету, чтобы изменить профиль и игры.",
+  "profile.card.hint.teammates": "Так тебя видят в ленте «Обмен». Нажми, чтобы изменить.",
   "profile.card.hint.skills": "Так тебя видят в ленте «Навыки». Нажми, чтобы изменить навыки.",
   "profile.card.hint.skills.empty": "Анкеты навыков пока нет. Нажми, чтобы создать её.",
   "profile.card.switch": "Показать анкету: {0}",
-  "profile.card.skills.invite": "Расскажи, в чём ты силён: тренер, стример, художник, капитан команды. Тебя найдут в ленте «Навыки».",
+  "profile.card.skills.invite": "Тренируешь, стримишь, рисуешь, капитанишь? Добавь навыки, и тебя найдут в ленте «Навыки».",
   "profile.card.skills.cta": "Создать анкету",
   "profile.card.games.none": "Игры пока не добавлены",
 
@@ -24,7 +24,7 @@ const ru: Dict = {
   "game.picker.steam.hint": "Добавь игры из своей библиотеки Steam",
 
   "edit.about": "О тебе",
-  "edit.platforms.hint": "Где ты играешь. Можно выбрать несколько.",
+  "edit.platforms.hint": "Можно несколько.",
   "edit.games.hint": "Игры по платформам: их видят на твоей анкете.",
 
   "avatar.title": "Аватар",
@@ -33,12 +33,11 @@ const ru: Dict = {
   "avatar.preview.current": "Сейчас",
   "avatar.preview.new": "Новый аватар",
   "avatar.games": "Из твоих игр",
-  "avatar.games.hint": "Официальный арт игр из твоего профиля",
-  "avatar.games.empty": "Добавь игры в профиль или найди любую игру поиском.",
+  "avatar.games.hint": "Обложки игр из твоей анкеты",
+  "avatar.games.empty": "Добавь игры в анкету или найди любую игру поиском.",
   "avatar.search": "Найти игру",
   "avatar.search.empty": "Для этой игры нет арта. Попробуй другое название.",
-  "avatar.presets": "Стиль UniShare",
-  "avatar.presets.hint": "Оригинальные аватары, нарисованные для UniShare",
+  "avatar.presets": "Аватары UniShare",
   "avatar.upload": "Загрузить фото",
   "avatar.upload.hint": "JPEG, PNG или WebP",
   "avatar.preset.controller": "Геймпад",
@@ -70,11 +69,11 @@ const ru: Dict = {
 };
 
 const en: Dict = {
-  "profile.card.hint.teammates": "This is how others see you in the Exchange feed. Tap the card to edit your profile and games.",
+  "profile.card.hint.teammates": "This is how others see you in the Exchange feed. Tap to edit.",
   "profile.card.hint.skills": "This is how others see you in the Skills feed. Tap to edit your skills.",
   "profile.card.hint.skills.empty": "You have no skills profile yet. Tap to create one.",
   "profile.card.switch": "Show card: {0}",
-  "profile.card.skills.invite": "Tell people what you are good at: coach, streamer, artist, team captain. They will find you in the Skills feed.",
+  "profile.card.skills.invite": "Coach, stream, draw, lead a team? Add your skills and people will find you in the Skills feed.",
   "profile.card.skills.cta": "Create profile",
   "profile.card.games.none": "No games added yet",
 
@@ -92,7 +91,7 @@ const en: Dict = {
   "game.picker.steam.hint": "Add games from your Steam library",
 
   "edit.about": "About you",
-  "edit.platforms.hint": "Where you play. Pick one or more.",
+  "edit.platforms.hint": "Pick one or more.",
   "edit.games.hint": "Games per platform, shown on your profile card.",
 
   "avatar.title": "Avatar",
@@ -101,12 +100,11 @@ const en: Dict = {
   "avatar.preview.current": "Current",
   "avatar.preview.new": "New avatar",
   "avatar.games": "From your games",
-  "avatar.games.hint": "Official art of the games on your profile",
+  "avatar.games.hint": "Covers of the games on your profile",
   "avatar.games.empty": "Add games to your profile or search for any game.",
   "avatar.search": "Search games",
   "avatar.search.empty": "No art for this game. Try another title.",
-  "avatar.presets": "UniShare style",
-  "avatar.presets.hint": "Original avatars drawn for UniShare",
+  "avatar.presets": "UniShare avatars",
   "avatar.upload": "Upload photo",
   "avatar.upload.hint": "JPEG, PNG or WebP",
   "avatar.preset.controller": "Controller",
@@ -138,11 +136,11 @@ const en: Dict = {
 };
 
 const uk: Dict = {
-  "profile.card.hint.teammates": "Так тебе бачать у стрічці «Обмін». Натисни на анкету, щоб змінити профіль та ігри.",
+  "profile.card.hint.teammates": "Так тебе бачать у стрічці «Обмін». Натисни, щоб змінити.",
   "profile.card.hint.skills": "Так тебе бачать у стрічці «Навички». Натисни, щоб змінити навички.",
   "profile.card.hint.skills.empty": "Анкети навичок поки немає. Натисни, щоб створити її.",
   "profile.card.switch": "Показати анкету: {0}",
-  "profile.card.skills.invite": "Розкажи, у чому ти сильний: тренер, стример, художник, капітан команди. Тебе знайдуть у стрічці «Навички».",
+  "profile.card.skills.invite": "Тренуєш, стримиш, малюєш, капітаниш? Додай навички, і тебе знайдуть у стрічці «Навички».",
   "profile.card.skills.cta": "Створити анкету",
   "profile.card.games.none": "Ігри ще не додано",
 
@@ -160,7 +158,7 @@ const uk: Dict = {
   "game.picker.steam.hint": "Додай ігри зі своєї бібліотеки Steam",
 
   "edit.about": "Про тебе",
-  "edit.platforms.hint": "Де ти граєш. Можна вибрати кілька.",
+  "edit.platforms.hint": "Можна кілька.",
   "edit.games.hint": "Ігри за платформами: їх видно на твоїй анкеті.",
 
   "avatar.title": "Аватар",
@@ -169,12 +167,11 @@ const uk: Dict = {
   "avatar.preview.current": "Зараз",
   "avatar.preview.new": "Новий аватар",
   "avatar.games": "З твоїх ігор",
-  "avatar.games.hint": "Офіційний арт ігор із твого профілю",
+  "avatar.games.hint": "Обкладинки ігор із твоєї анкети",
   "avatar.games.empty": "Додай ігри до профілю або знайди будь-яку гру пошуком.",
   "avatar.search": "Знайти гру",
   "avatar.search.empty": "Для цієї гри немає арту. Спробуй іншу назву.",
-  "avatar.presets": "Стиль UniShare",
-  "avatar.presets.hint": "Оригінальні аватари, намальовані для UniShare",
+  "avatar.presets": "Аватари UniShare",
   "avatar.upload": "Завантажити фото",
   "avatar.upload.hint": "JPEG, PNG або WebP",
   "avatar.preset.controller": "Геймпад",
@@ -206,11 +203,11 @@ const uk: Dict = {
 };
 
 const be: Dict = {
-  "profile.card.hint.teammates": "Так цябе бачаць у стужцы «Абмен». Націсні на анкету, каб змяніць профіль і гульні.",
+  "profile.card.hint.teammates": "Так цябе бачаць у стужцы «Абмен». Націсні, каб змяніць.",
   "profile.card.hint.skills": "Так цябе бачаць у стужцы «Навыкі». Націсні, каб змяніць навыкі.",
   "profile.card.hint.skills.empty": "Анкеты навыкаў пакуль няма. Націсні, каб стварыць яе.",
   "profile.card.switch": "Паказаць анкету: {0}",
-  "profile.card.skills.invite": "Раскажы, у чым ты моцны: трэнер, стрымер, мастак, капітан каманды. Цябе знойдуць у стужцы «Навыкі».",
+  "profile.card.skills.invite": "Трэніруеш, стрыміш, малюеш, капітаніш? Дадай навыкі, і цябе знойдуць у стужцы «Навыкі».",
   "profile.card.skills.cta": "Стварыць анкету",
   "profile.card.games.none": "Гульні яшчэ не дададзены",
 
@@ -228,7 +225,7 @@ const be: Dict = {
   "game.picker.steam.hint": "Дадай гульні са сваёй бібліятэкі Steam",
 
   "edit.about": "Пра цябе",
-  "edit.platforms.hint": "Дзе ты гуляеш. Можна выбраць некалькі.",
+  "edit.platforms.hint": "Можна некалькі.",
   "edit.games.hint": "Гульні па платформах: іх бачна на тваёй анкеце.",
 
   "avatar.title": "Аватар",
@@ -237,12 +234,11 @@ const be: Dict = {
   "avatar.preview.current": "Цяпер",
   "avatar.preview.new": "Новы аватар",
   "avatar.games": "З тваіх гульняў",
-  "avatar.games.hint": "Афіцыйны арт гульняў з твайго профілю",
+  "avatar.games.hint": "Вокладкі гульняў з тваёй анкеты",
   "avatar.games.empty": "Дадай гульні ў профіль або знайдзі любую гульню пошукам.",
   "avatar.search": "Знайсці гульню",
   "avatar.search.empty": "Для гэтай гульні няма арту. Паспрабуй іншую назву.",
-  "avatar.presets": "Стыль UniShare",
-  "avatar.presets.hint": "Арыгінальныя аватары, намаляваныя для UniShare",
+  "avatar.presets": "Аватары UniShare",
   "avatar.upload": "Загрузіць фота",
   "avatar.upload.hint": "JPEG, PNG або WebP",
   "avatar.preset.controller": "Геймпад",

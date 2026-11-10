@@ -1,4 +1,7 @@
 // Linked sign-in accounts: one UniShare profile in Telegram, VK and the browser.
+// Inside the VK client the sheet only lists and unlinks: VK's rule 4.1.8 forbids sending people
+// to the versions of the app outside VK, so no link to Telegram is made there. Linking still
+// works from the other side: a link created in Telegram opens VK and asks for confirmation.
 import { Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import type { LinkTokenResponse } from "@unishare/shared";
@@ -9,7 +12,7 @@ import { platform } from "../platform/platform";
 import { GlassButton, GlassIconButton, PROVIDER_COLORS, ProviderIcon, Sheet, Spinner, copyText } from "../components/ui";
 
 type Provider = "telegram" | "vk";
-const NAMES: Record<Provider, string> = { telegram: "Telegram", vk: "ВКонтакте" };
+const insideVk = platform.kind === "vk";
 
 export function LinkAccountsSheet() {
   const t = useT();
@@ -52,7 +55,7 @@ export function LinkAccountsSheet() {
       const fresh = await api.me();
       setProfile(fresh);
       if (link && fresh.identities.some((identity) => identity.provider === link.provider)) {
-        toast(t("profile.link.done", NAMES[link.provider]), "success");
+        toast(t("profile.link.done", t(`link.provider.${link.provider}`)), "success");
         setLink(null);
       }
     } catch (error) {
@@ -75,18 +78,24 @@ export function LinkAccountsSheet() {
         <div className="group" style={{ marginTop: 20 }}>
           {(["telegram", "vk"] as const).map((provider) => {
             const identity = profile.identities.find((item) => item.provider === provider);
+            if (insideVk && !identity) return null;
             return (
               <div key={provider} className="group-row with-icon">
                 <span className="platform-badge" style={{ width: 30, height: 30, background: PROVIDER_COLORS[provider], color: "#fff", borderRadius: 8 }}>
                   <ProviderIcon provider={provider} size={17} />
                 </span>
                 <div className="grow col" style={{ minWidth: 0 }}>
-                  <span className="ellipsis">{NAMES[provider]}</span>
-                  <span className="secondary ellipsis" style={{ fontSize: 13 }}>
-                    {identity ? (identity.username ? (provider === "telegram" ? `@${identity.username}` : identity.username) : identity.displayName ?? t("profile.connected")) : "—"}
-                  </span>
+                  <span className="ellipsis">{t(`link.provider.${provider}`)}</span>
+                  {identity && (
+                    <span className="secondary ellipsis" style={{ fontSize: 13 }}>
+                      {identity.username ? (provider === "telegram" ? `@${identity.username}` : identity.username) : identity.displayName ?? t("profile.connected")}
+                    </span>
+                  )}
                 </div>
                 {identity ? (
+                  // Not for the only sign-in method, and not for the account this launch came through:
+                  // the next request would sign in again and start an empty profile for it.
+                  profile.identities.length > 1 && platform.kind !== provider && (
                   <GlassButton
                     small
                     destructive
@@ -98,6 +107,7 @@ export function LinkAccountsSheet() {
                     {t("profile.unlink")}
                     {busy === `unlink-${provider}` && <Spinner size={14} />}
                   </GlassButton>
+                  )
                 ) : (
                   // The row already names the provider: the capsule says only "Link" (the full phrase stays
                   // its accessible name), so it fits beside "ВКонтакте" on a 320px phone.
@@ -128,7 +138,7 @@ export function LinkAccountsSheet() {
                   <ExternalLink size={19} />
                 </span>
                 <span className="grow" style={{ color: "var(--accent-text)" }}>
-                  {NAMES[link.provider]}
+                  {t(`link.provider.${link.provider}`)}
                 </span>
               </button>
               <button className="group-row with-icon" onClick={() => void copyText(url).then((ok) => (ok ? toast(t("common.copied"), "success") : toast(t("error.generic"), "error")))}>
@@ -140,7 +150,9 @@ export function LinkAccountsSheet() {
                 </span>
               </button>
             </div>
-            <div className="group-footer">{t("profile.link.open")}</div>
+            <div className="group-footer">
+              {t("profile.link.open")} {t("link.warning")}
+            </div>
           </>
         )}
       </div>

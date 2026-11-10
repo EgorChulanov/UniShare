@@ -1,7 +1,7 @@
 {
-  "name": "UniShare — тиммейты и обмен играми",
+  "name": "UniShare",
   "short_name": "UniShare",
-  "description": "Find teammates and swap game libraries across PlayStation, Xbox, Nintendo, Steam and Epic Games.",
+  "description": "Тиммейты по твоим играм: анкеты, мэтчи, чаты.",
   "lang": "ru",
   "start_url": "/?source=pwa",
   "scope": "/",
@@ -11,8 +11,8 @@
   "theme_color": "#0D0B19",
   "categories": ["games", "social", "entertainment"],
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png?v=2", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -4,12 +4,12 @@ import type { PoolClient } from "pg";
 import { LIMITS, type ChatDetails, type ChatMessage, type ChatSummary, type DirectContact, type DiscoveryKind } from "@unishare/shared";
 import { query, queryOne, transaction } from "../db";
 import { requireSession } from "../auth/session";
-import { badRequest, notFound } from "../lib/errors";
+import { badRequest, notFound, tooMany } from "../lib/errors";
 import { signMediaUrl } from "../lib/media";
-import { assertContentAllowed, assertRateLimit } from "../lib/moderation";
+import { actionLimits, assertContentAllowed, assertRateLimit } from "../lib/moderation";
 import { USER_COLUMNS, identityUrl, toProfileCard, type UserRow } from "../lib/profiles";
 import { CHAT_PERSPECTIVE, blockedPair } from "../lib/sql";
-import { detectImage, storage } from "../lib/storage";
+import { assertUploadSpace, detectImage, storage } from "../lib/storage";
 import { onTyping, publish } from "../realtime";
 import { notifyMessage } from "../notify";
 
@@ -19,7 +19,7 @@ export async function getOrCreateChat(db: PoolClient, a: string, b: string, kind
   const [low, high] = a < b ? [a, b] : [b, a];
   const row = (await db.query<{ id: string }>(
     `insert into chats (user_low, user_high, chat_type) values ($1, $2, $3)
-     on conflict (user_low, user_high, chat_type) do update set hidden_for = '{}'
+     on conflict (user_low, user_high, chat_type) do update set hidden_for = '{}', handles_hidden_for = '{}'
      returning id`,
     [low, high, kind],
   )).rows[0];
@@ -87,12 +87,56 @@ function toMessage(row: { id: string; chat_id: string; sender_id: string; text: 
   };
 }
 
-// Relay typing indicators to the chat partner.
+// Relay typing indicators to the chat partner. The hub already lets through at most one
+// notice per chat every two seconds per socket; membership is remembered for a short while,
+// so typing costs one lookup per chat every 30 seconds instead of one per keystroke.
+const TYPING_MEMBERSHIP_TTL_MS = 30_000;
+const typingPartners = new Map<string, { partnerId: string | null; expires: number }>();
+
 onTyping((userId, chatId) => {
+  const key = `${userId}:${chatId}`;
+  const now = Date.now();
+  const known = typingPartners.get(key);
+  if (known && known.expires > now) {
+    if (known.partnerId) publish(known.partnerId, { type: "typing", chatId, uid: userId });
+    return;
+  }
+  if (typingPartners.size >= 5_000) typingPartners.clear();
+  // Remembered before the lookup (also for chats the user is not in): a burst cannot queue queries.
+  typingPartners.set(key, { partnerId: null, expires: now + TYPING_MEMBERSHIP_TTL_MS });
   requireMembership(chatId, userId)
-    .then(({ partnerId }) => publish(partnerId, { type: "typing", chatId, uid: userId }))
+    .then(({ partnerId }) => {
+      typingPartners.set(key, { partnerId, expires: now + TYPING_MEMBERSHIP_TTL_MS });
+      publish(partnerId, { type: "typing", chatId, uid: userId });
+    })
     .catch(() => undefined);
 });
+
+// ── Chat photo uploads ──────────────────────────────────────────────────────
+
+/** A photo that no message refers to after this long is removed. */
+const ORPHAN_UPLOAD_TTL = "1 hour";
+/** Photos one account may have uploaded but not sent yet. */
+const UNSENT_UPLOADS_MAX = 10;
+/** Bytes of chat photos one account may upload per day. */
+const DAILY_UPLOAD_BYTES = 200 * 1024 * 1024;
+const CHAT_IMAGE_PATH = /^\/api\/media\/(chats\/[0-9a-f-]{36}\/[A-Za-z0-9_-]+\.(?:jpg|png|webp))$/;
+
+/** Deletes photos that were uploaded and never sent. Returns how many files were removed. */
+export async function sweepOrphanUploads(olderThan: string = ORPHAN_UPLOAD_TTL): Promise<number> {
+  const rows = await query<{ storage_key: string }>(
+    `delete from chat_uploads
+     where storage_key in (
+       select storage_key from chat_uploads
+       where attached_at is null and created_at < now() - $1::interval
+       order by created_at limit 500
+     )
+     returning storage_key`,
+    [olderThan],
+  );
+  if (rows.length) await storage.remove(rows.map((row) => row.storage_key)).catch(() => undefined);
+  return rows.length;
+}
 
 export async function chatRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/chats", async (request): Promise<ChatSummary[]> => {
@@ -170,7 +214,7 @@ export async function chatRoutes(app: FastifyInstance): Promise<void> {
 
       const text = typeof request.body?.text === "string" ? request.body.text.trim() : "";
       const rawImage = typeof request.body?.imageUrl === "string" ? request.body.imageUrl.split("?")[0] : null;
-      const imageUrl = rawImage && rawImage.startsWith(`/api/media/chats/${chatId}/`) ? rawImage : null;
+      const imageUrl = rawImage && rawImage.startsWith(`/api/media/chats/${chatId}/`) && CHAT_IMAGE_PATH.test(rawImage) ? rawImage : null;
       if (!text && !imageUrl) throw badRequest("Message content is required");
       if (text.length > LIMITS.messageMax) throw badRequest("Message is too long");
       const id = typeof request.body?.id === "string" && UUID_PATTERN.test(request.body.id) ? request.body.id : randomUUID();
@@ -195,11 +239,18 @@ export async function chatRoutes(app: FastifyInstance): Promise<void> {
              last_message_at = now(),
              last_sender_id = $3,
              hidden_for = '{}',
+             handles_hidden_for = array_remove(handles_hidden_for, $3::uuid),
              unread_low = case when user_low = $3 then unread_low else unread_low + 1 end,
              unread_high = case when user_high = $3 then unread_high else unread_high + 1 end
            where id = $1`,
           [chatId, text ? text.slice(0, 1000) : "📷", me],
         );
+        // The photo now belongs to a message: the orphan cleanup leaves it alone.
+        if (imageUrl) {
+          await db.query(`update chat_uploads set attached_at = now() where storage_key = $1 and attached_at is null`, [
+            CHAT_IMAGE_PATH.exec(imageUrl)![1],
+          ]);
+        }
         return { message: inserted, fresh: true };
       });
 
@@ -216,18 +267,51 @@ export async function chatRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.post<{ Params: { id: string } }>("/api/chats/:id/images", { bodyLimit: LIMITS.chatImageBytes }, async (request) => {
-    const session = await requireSession(request);
-    const chatId = request.params.id;
-    await requireMembership(chatId, session.userId);
-    const body = request.body;
-    if (!Buffer.isBuffer(body) || body.length === 0) throw badRequest("Send the image as the request body");
-    const image = detectImage(body);
-    if (!image) throw badRequest("Only JPEG, PNG and WebP images are supported", "unsupported_image");
-    const key = `chats/${chatId}/${session.userId.slice(0, 8)}-${randomUUID()}.${image.extension}`;
-    await storage.put(key, body, image.contentType);
-    return { imageUrl: signMediaUrl(`/api/media/${key}`) };
-  });
+  app.post<{ Params: { id: string } }>(
+    "/api/chats/:id/images",
+    {
+      bodyLimit: LIMITS.chatImageBytes,
+      // Before the body is read: the session, then the per-account upload rate (short and daily windows).
+      onRequest: async (request) => {
+        const session = await requireSession(request);
+        if (!actionLimits.chatImages.take(session.userId) || !actionLimits.chatImagesDaily.take(session.userId)) {
+          throw tooMany("Too many photos, please try again later");
+        }
+      },
+    },
+    async (request) => {
+      const session = await requireSession(request);
+      const chatId = request.params.id;
+      await requireMembership(chatId, session.userId);
+      const body = request.body;
+      if (!Buffer.isBuffer(body) || body.length === 0) throw badRequest("Send the image as the request body");
+      const image = detectImage(body);
+      if (!image) throw badRequest("Only JPEG, PNG and WebP images are supported", "unsupported_image");
+
+      // Quota: photos waiting to be sent, and bytes per day. Old unsent photos are removed first.
+      const usage = await queryOne<{ unsent: number; day_bytes: number }>(
+        `select count(*) filter (where attached_at is null and created_at > now() - interval '${ORPHAN_UPLOAD_TTL}')::int as unsent,
+                coalesce(sum(bytes) filter (where created_at > now() - interval '1 day'), 0)::bigint as day_bytes
+         from chat_uploads where user_id = $1`,
+        [session.userId],
+      );
+      if ((usage?.unsent ?? 0) >= UNSENT_UPLOADS_MAX) throw tooMany("Send the photos you already uploaded first");
+      if ((usage?.day_bytes ?? 0) + body.length > DAILY_UPLOAD_BYTES) throw tooMany("Daily photo limit reached, please try again tomorrow");
+      await assertUploadSpace(body.length);
+
+      const key = `chats/${chatId}/${session.userId.slice(0, 8)}-${randomUUID()}.${image.extension}`;
+      await storage.put(key, body, image.contentType);
+      try {
+        await query(`insert into chat_uploads (storage_key, user_id, chat_id, bytes) values ($1, $2, $3, $4)`, [
+          key, session.userId, chatId, body.length,
+        ]);
+      } catch (error) {
+        void storage.remove([key]).catch(() => undefined);
+        throw error;
+      }
+      return { imageUrl: signMediaUrl(`/api/media/${key}`) };
+    },
+  );
 
   app.post<{ Params: { id: string } }>("/api/chats/:id/read", async (request) => {
     const session = await requireSession(request);
@@ -254,7 +338,8 @@ export async function chatRoutes(app: FastifyInstance): Promise<void> {
     const session = await requireSession(request);
     await requireMembership(request.params.id, session.userId);
     const remaining = await queryOne<{ hidden_for: string[] }>(
-      `update chats set hidden_for = array(select distinct unnest(hidden_for || $2::uuid))
+      `update chats set hidden_for = array(select distinct unnest(hidden_for || $2::uuid)),
+                        handles_hidden_for = array(select distinct unnest(handles_hidden_for || $2::uuid))
        where id = $1 returning hidden_for`,
       [request.params.id, session.userId],
     );

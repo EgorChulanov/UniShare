@@ -16,4 +16,4 @@ What stops working is the bot writing first: match and message notifications, an
    TELEGRAM_API_ROOT=https://<your-worker>.workers.dev/<RELAY_SECRET>
    ```
    Then restart: `cd /opt/unishare/cloud/deploy && sudo docker compose --env-file ../.env up -d`.
-5. Check `https://<domain>/health`: `telegram.configured` should become `true`.
+5. Check the admin panel (Server section) or `GET /api/admin/health` as an admin: `telegram.configured` should become `true`. The public `/health` no longer shows bot details.

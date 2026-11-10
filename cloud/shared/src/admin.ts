@@ -1,5 +1,6 @@
 // Types of the admin panel (/api/admin/*) and in-app bug reports (/api/bugs).
 import type { ProfileCard } from "./types";
+import type { AdminReferralStats, AdminUserReferrals } from "./referrals";
 
 export type AccountState = "active" | "suspended" | "banned";
 /** States an admin can put an account into; both sign the user out everywhere. */
@@ -106,6 +107,8 @@ export interface AdminOverview {
     maxConnections: number;
     tables: { name: string; totalBytes: number; totalPretty: string; rowEstimate: number }[];
   };
+  /** Invite program numbers. */
+  referrals?: AdminReferralStats;
   /** Null when BACKUPS_DIR is not set or cannot be read. */
   backups: { count: number; totalBytes: number; latest: AdminBackupFile | null; files: AdminBackupFile[] } | null;
   app: {
@@ -186,6 +189,7 @@ export interface AdminUserDetail extends AdminUserRow {
   bannedAt: string | null;
   identities: AdminIdentity[];
   counts: { chats: number; messages: number; reportsAgainst: number; reportsBy: number; bugs: number };
+  referrals?: AdminUserReferrals;
   recentReports: AdminReport[];
   recentActions: AdminActionEntry[];
 }

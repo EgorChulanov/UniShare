@@ -2,9 +2,9 @@
 // Like choosing an avatar on PSN, but with the official store art the app already shows as
 // game covers and avatars drawn for UniShare; no console makers' avatar files are used.
 import { motion } from "framer-motion";
-import { ChevronRight, ImagePlus } from "lucide-react";
+import { ChevronRight, ImagePlus, Lock } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { AVATAR_PRESETS, AVATAR_PRESET_PREFIX, isAvatarArtUrl, normalizeGameName, steamPortraitUrl, type GameSearchResult } from "@unishare/shared";
+import { AVATAR_PRESETS, AVATAR_PRESET_PREFIX, INVITE_TIERS, hasInviteTier, isAvatarArtUrl, normalizeGameName, steamPortraitUrl, type GameSearchResult } from "@unishare/shared";
 import { useApp } from "../app/store";
 import { api, compressImage } from "../lib/api";
 import { errorMessage, useT } from "../i18n/i18n";
@@ -12,6 +12,7 @@ import { platform } from "../platform/platform";
 import { Avatar, GlassButton, PresetAvatar, SearchInput, SelectedDot, Sheet, Spinner, useEscape } from "../components/ui";
 import { SearchSpinner, gameKey } from "../components/GamePicker";
 import { tagFor } from "./ProfileScreen";
+import { invitesAvailable } from "../lib/invite";
 
 export type AvatarChoice = { kind: "url"; url: string } | { kind: "file"; blob: Blob };
 
@@ -37,6 +38,12 @@ export function AvatarPickerSheet({ onChoose, onClose, current }: { onChoose?(ch
   const setProfile = useApp((state) => state.setProfile);
   const pop = useApp((state) => state.pop);
   const toast = useApp((state) => state.toast);
+  const config = useApp((state) => state.config);
+  // Invite tier avatars: locked ones are shown with their condition, except where the program is
+  // not shown at all (inside VK without REFERRALS_VK), where only the unlocked ones appear.
+  const tierPresets = AVATAR_PRESETS.filter(
+    (preset) => preset.unlock && (invitesAvailable(config) || hasInviteTier(profile.invites.confirmed, preset.unlock)),
+  );
   const close = onClose ?? pop;
   // As an overlay, Escape is handled by the app shell; inline it is this sheet's own.
   useEscape(close, Boolean(onClose));
@@ -165,7 +172,7 @@ export function AvatarPickerSheet({ onChoose, onClose, current }: { onChoose?(ch
         <div className="avatar-preview">
           <span className="glow" aria-hidden />
           <motion.span key={shownUrl ?? "none"} className="ring" initial={{ scale: 0.92, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 420, damping: 28 }}>
-            <Avatar url={shownUrl} size={124} />
+            <Avatar url={shownUrl} name={profile.username} size={124} />
           </motion.span>
           <span className="caption">{t(choice ? "avatar.preview.new" : "avatar.preview.current")}</span>
         </div>
@@ -210,10 +217,9 @@ export function AvatarPickerSheet({ onChoose, onClose, current }: { onChoose?(ch
         <section className="avatar-section">
           <div className="avatar-head">
             <h3>{t("avatar.presets")}</h3>
-            <p>{t("avatar.presets.hint")}</p>
           </div>
           <div className="avatar-grid presets">
-            {AVATAR_PRESETS.map((preset) => {
+            {AVATAR_PRESETS.filter((preset) => !preset.unlock).map((preset) => {
               const value = `${AVATAR_PRESET_PREFIX}${preset.id}`;
               const selected = pickedUrl === value;
               return (
@@ -231,6 +237,50 @@ export function AvatarPickerSheet({ onChoose, onClose, current }: { onChoose?(ch
             })}
           </div>
         </section>
+
+        {tierPresets.length > 0 && (
+          <section className="avatar-section">
+            <div className="avatar-head">
+              <h3>{t("avatar.invite.title")}</h3>
+              <p>{t("avatar.invite.hint")}</p>
+            </div>
+            <div className="avatar-grid presets">
+              {tierPresets.map((preset) => {
+                const value = `${AVATAR_PRESET_PREFIX}${preset.id}`;
+                const selected = pickedUrl === value;
+                const tier = INVITE_TIERS.find((item) => item.id === preset.unlock)!;
+                const locked = !hasInviteTier(profile.invites.confirmed, tier.id);
+                const condition = t("avatar.locked", t(`invite.tier.${tier.id}`), tier.invites);
+                return (
+                  <button
+                    key={preset.id}
+                    className={`avatar-tile ${selected ? "selected" : ""} ${locked ? "locked" : ""}`}
+                    aria-pressed={selected}
+                    aria-label={locked ? `${t(`avatar.preset.${preset.id}`)}. ${condition}` : t(`avatar.preset.${preset.id}`)}
+                    title={locked ? condition : t(`avatar.preset.${preset.id}`)}
+                    // A locked avatar says what opens it instead of being picked (the server refuses it anyway).
+                    onClick={() => (locked ? toast(condition) : pick(value))}
+                  >
+                    <span className="disc">
+                      <PresetAvatar preset={preset} size={68} />
+                    </span>
+                    {locked && (
+                      <span className="lock">
+                        <Lock size={13} strokeWidth={2.6} />
+                      </span>
+                    )}
+                    {selected && (
+                      <span className="tick">
+                        <SelectedDot size={22} />
+                      </span>
+                    )}
+                    <span className="label">{locked ? t("invite.tier.need", tier.invites) : t(`invite.tier.${tier.id}`)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <section className="avatar-section">
           <button className={`avatar-upload ${choice?.kind === "file" ? "selected" : ""}`} onClick={() => fileInput.current?.click()}>

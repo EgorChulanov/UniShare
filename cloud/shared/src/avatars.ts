@@ -1,12 +1,16 @@
 // Original UniShare avatar presets ("preset:<id>") and the hosts whose game art can be picked as an avatar.
 // The presets are drawn in code by the clients (web: Avatar in components/ui.tsx); only the id is stored.
 
+import { hasInviteTier, type InviteTierId } from "./referrals";
+
 export interface AvatarPreset {
   id: string;
   /** Gradient stops, light to dark (top-left to bottom-right). */
   colors: readonly [string, string];
   /** Glyph colour when white would be too faint on the gradient. */
   ink?: string;
+  /** Locked until the account reaches this invite tier (shared/src/referrals.ts). */
+  unlock?: InviteTierId;
 }
 
 export const AVATAR_PRESETS: readonly AvatarPreset[] = [
@@ -32,7 +36,19 @@ export const AVATAR_PRESETS: readonly AvatarPreset[] = [
   { id: "claw", colors: ["#ff4d5e", "#22080d"] },
   { id: "dice", colors: ["#86f5b8", "#1a7f6e"] },
   { id: "visor", colors: ["#9ad8ff", "#1f3f73"] },
+  // One per invite tier; the picker shows them locked until the tier is reached.
+  { id: "duo", colors: ["#a99bff", "#4b35c4"], unlock: "duo" },
+  { id: "squad", colors: ["#7c9dff", "#3b2aa8"], unlock: "squad" },
+  { id: "stack", colors: ["#c08bff", "#4a1f9c"], unlock: "stack" },
+  { id: "raid", colors: ["#8f7dff", "#1c1466"], ink: "#ffd76a", unlock: "raid" },
+  { id: "guild", colors: ["#2a2350", "#0d0a1f"], ink: "#ffd76a", unlock: "guild" },
 ];
+
+/** False for a preset the account has not unlocked yet; true for everything else. */
+export function avatarUnlocked(value: string | null | undefined, invitesConfirmed: number): boolean {
+  const unlock = avatarPreset(value)?.unlock;
+  return !unlock || hasInviteTier(invitesConfirmed, unlock);
+}
 
 export const AVATAR_PRESET_PREFIX = "preset:";
 

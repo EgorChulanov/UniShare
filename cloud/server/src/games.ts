@@ -40,7 +40,7 @@ type Lookup<T> = { ok: true; data: T } | { ok: false };
  * error, rate limit (429), any other status or a body that is not JSON is a
  * failure, which callers must not cache as "not found".
  */
-async function fetchJson<T>(url: string): Promise<Lookup<T | null>> {
+export async function fetchJson<T>(url: string): Promise<Lookup<T | null>> {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
@@ -54,7 +54,7 @@ async function fetchJson<T>(url: string): Promise<Lookup<T | null>> {
   }
 }
 
-async function cacheGet<T>(key: string, allowStale = false): Promise<T | undefined> {
+export async function cacheGet<T>(key: string, allowStale = false): Promise<T | undefined> {
   const row = await queryOne<{ payload: T }>(
     `select payload from game_catalog_cache where cache_key = $1 ${allowStale ? "" : "and expires_at > now()"}`,
     [key.slice(0, 160)],
@@ -62,7 +62,7 @@ async function cacheGet<T>(key: string, allowStale = false): Promise<T | undefin
   return row ? row.payload : undefined;
 }
 
-async function cachePut(key: string, payload: unknown, hours: number): Promise<void> {
+export async function cachePut(key: string, payload: unknown, hours: number): Promise<void> {
   await query(
     `insert into game_catalog_cache (cache_key, payload, expires_at)
      values ($1, $2, now() + make_interval(secs => $3))

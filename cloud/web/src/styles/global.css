@@ -9,10 +9,10 @@
 @font-face { font-family: "Manrope"; src: url("/fonts/Manrope-ExtraBold.ttf") format("truetype"); font-weight: 800; font-display: swap; }
 
 :root {
-  /* Store-mockup palette: violet accent, lavender highlight, iOS blue for the selected tab. */
+  /* Store-mockup palette: violet accent, lavender highlight; the selected tab takes the accent. */
   --primary: #5c48df;
   --tertiary: #7f6ef0;
-  --tab-tint: #007aff;
+  --tab-tint: var(--primary);
   --bg: #f6f5fa;
   --card: #ffffff;
   --text: #000000;
@@ -50,7 +50,7 @@
 
 :root[data-theme="dark"] {
   --tertiary: #a496f7;
-  --tab-tint: #4699ff;
+  --tab-tint: var(--tertiary);
   --bg: #0d0b19;
   --card: #1b1927;
   --text: #ffffff;
@@ -94,13 +94,11 @@ svg { flex-shrink: 0; }
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.06);
   border-radius: 16px;
 }
-.card-surface { background: var(--card); border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.07); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15); }
-:root:not([data-theme="dark"]) .card-surface { border-color: rgba(0, 0, 0, 0.04); }
 /* Light theme: glass would be near-white on near-white, so cards are white with a hairline;
    selected segments and tabs are white capsules on a tinted track. */
 :root:not([data-theme="dark"]) .glass { background: var(--card); border-color: rgba(60, 58, 76, 0.10); box-shadow: 0 1px 3px rgba(30, 20, 80, 0.05); }
-:root:not([data-theme="dark"]) .segmented .thumb, :root:not([data-theme="dark"]) .tab-pill { background: #fff; box-shadow: 0 2px 10px rgba(40, 28, 120, 0.14), inset 0 0 0 0.5px rgba(0, 0, 0, 0.06); }
-:root:not([data-theme="dark"]) .segmented.liquid, :root:not([data-theme="dark"]) .tabbar { background: rgba(232, 229, 245, 0.82); }
+:root:not([data-theme="dark"]) .segmented .thumb { background: #fff; box-shadow: 0 2px 10px rgba(40, 28, 120, 0.14), inset 0 0 0 0.5px rgba(0, 0, 0, 0.06); }
+:root:not([data-theme="dark"]) .segmented.liquid { background: rgba(232, 229, 245, 0.82); }
 .material {
   background: var(--material);
   -webkit-backdrop-filter: blur(30px) saturate(180%);
@@ -147,53 +145,11 @@ svg { flex-shrink: 0; }
 }
 .tabbar-wrap > * { pointer-events: auto; }
 .tabbar-wrap.searching { justify-content: space-between; max-width: 560px; margin: 0 auto; }
-.tabbar {
-  display: flex; gap: 4px; padding: 6px; border-radius: 34px; width: min(300px, calc(100vw - 32px - 76px));
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.26); transition: width 0.42s var(--spring), padding 0.3s;
-}
-.tabbar.collapsed { width: 64px; border-radius: 32px; cursor: pointer; }
-.tabbar.searching .tab.active { background: transparent; color: var(--text); }
-/* Icon-only tabs (store screenshots): white glyphs, the selected one tinted iOS blue on a light capsule. */
-.tab {
-  flex: 1; height: 52px; border-radius: 26px; display: flex; align-items: center; justify-content: center;
-  color: var(--text); position: relative; min-width: 52px; transition: color 0.25s, transform 0.18s;
-}
-.tab:active { transform: scale(0.92); }
-.tab.active { color: var(--tab-tint); }
-.tab > :not(.tab-pill) { position: relative; z-index: 1; }
-.tab-pill { position: absolute; inset: 0; border-radius: 26px; background: color-mix(in srgb, var(--text) 12%, transparent); }
 .tab-avatar { display: flex; border-radius: 50%; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--text) 22%, transparent); }
-.tabbar:not(.searching) .tab.active .tab-avatar { box-shadow: 0 0 0 2px var(--tab-tint); }
-.tab > .badge { position: absolute; top: 5px; left: calc(50% + 8px); z-index: 2; }
-.tabbar.collapsed .tab:not(.active) { display: none; }
-.search-fab {
-  width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.26); transition: transform 0.18s, color 0.25s;
-}
-.search-fab.active { color: var(--tab-tint); }
-.search-fab:active { transform: scale(0.92); }
 
 /* ── Buttons ───────────────────────────────────────────────────────────── */
 
-.btn-primary {
-  display: flex; align-items: center; justify-content: center; gap: 8px; height: 54px; border-radius: 18px; width: 100%;
-  font-size: 16px; font-weight: 700; color: #fff; background: var(--accent-grad);
-  transition: transform 0.15s, opacity 0.2s;
-}
-.btn-primary:active { transform: scale(0.98); }
-.btn-primary:disabled { background: var(--card); color: var(--text-2); }
-.btn-plain { color: var(--accent-text); font-size: 16px; font-weight: 600; padding: 6px 4px; }
-.btn-plain.secondary { color: var(--text-2); }
-.btn-plain:disabled { color: var(--text-3); }
 .selected-dot { border-radius: 50%; background: var(--primary); color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.icon-circle { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--fill); color: var(--text-2); }
-.close-btn {
-  width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--text);
-  background: var(--material); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
-  box-shadow: inset 0 0 0 0.75px var(--material-stroke), 0 4px 12px rgba(0, 0, 0, 0.18); transition: transform 0.15s;
-}
-.close-btn:active { transform: scale(0.92); }
-.capsule-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--card); border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); font-size: 12px; font-weight: 600; }
 
 /* ── Inputs ────────────────────────────────────────────────────────────── */
 
@@ -217,6 +173,8 @@ svg { flex-shrink: 0; }
 .avatar { border-radius: 50%; overflow: hidden; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--primary) 18%, var(--card)); color: var(--accent-text); position: relative; }
 .swipe-card .avatar, .card-face .avatar, .detail-hero .avatar, .profile-hero .avatar, .phone-avatar .avatar { background: linear-gradient(160deg, #3a3170, #1b1927); color: rgba(255, 255, 255, 0.62); }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
+/* No photo: the first letter of the nick on a flat tint (ui.tsx picks the tint). */
+.avatar-letter { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #fff; font-weight: 800; line-height: 1; letter-spacing: 0; user-select: none; -webkit-user-select: none; }
 /* Game art (portrait library art or a cover): keep the characters' faces in the circle. */
 .avatar img.art { object-position: 50% 22%; }
 /* Original UniShare avatars ("preset:<id>"): gradient disc, gloss, a faded echo of the emblem and the emblem. */
@@ -236,6 +194,11 @@ svg { flex-shrink: 0; }
 /* Unclipped wrapper: the online dot sits outside the circular .avatar (overflow: hidden). */
 .avatar-wrap { position: relative; display: inline-flex; flex-shrink: 0; }
 .online-dot { position: absolute; z-index: 1; right: 0; bottom: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--green); border: 2px solid var(--bg); }
+/* An icon set in a line of text. */
+.inline-icon { display: inline-block; vertical-align: -2px; }
+/* Logo and wordmark, where the product signs itself (Settings). */
+.brand-line { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 14px 0 0; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; color: var(--text-2); }
+.brand-line svg { color: var(--accent-text); }
 .brand-icon { display: inline-block; flex-shrink: 0; background-color: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
 .platform-badge { border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); box-shadow: inset 0 0 0 0.75px var(--material-stroke); }
 .platform-mark { width: 28px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #fff; background: var(--brand); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
@@ -265,7 +228,6 @@ body:has(.sheet) .games-track, .swipe-card[aria-hidden="true"] .games-track { an
 .badge.red { background: var(--red); }
 .type-badge { font-size: 10px; font-weight: 600; color: var(--text-2); padding: 3px 7px; border-radius: 999px; background: var(--card); border: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 20px; font-size: 13px; font-weight: 500; }
-.chip.tertiary { background: color-mix(in srgb, var(--tertiary) 30%, transparent); }
 .chip.primary { background: color-mix(in srgb, var(--primary) 15%, transparent); }
 .flow { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -328,10 +290,6 @@ body:has(.sheet) .games-track, .swipe-card[aria-hidden="true"] .games-track { an
 .list-row { display: flex; align-items: center; gap: 13px; padding: 11px 18px; width: 100%; text-align: left; transition: background 0.15s; }
 .list-row:active { background: var(--fill); }
 .divider { height: 0.5px; background: var(--separator); }
-.round-action { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; transition: transform 0.15s; }
-.round-action:active { transform: scale(0.92); }
-.round-action.red { color: var(--text-2); background: var(--material); box-shadow: inset 0 0 0 0.75px var(--material-stroke); }
-.round-action.green { color: #fff; background: var(--bubble-mine); box-shadow: 0 6px 14px rgba(92, 72, 223, 0.35); }
 .list-row.active { background: color-mix(in srgb, var(--primary) 16%, transparent); border-radius: 16px; margin: 2px 8px; width: calc(100% - 16px); padding-left: 10px; padding-right: 10px; }
 @media (hover: hover) and (pointer: fine) { .list-row:hover { background: var(--fill); } .list-row.active:hover { background: color-mix(in srgb, var(--primary) 20%, transparent); } }
 
@@ -359,19 +317,11 @@ body:has(.sheet) .games-track, .swipe-card[aria-hidden="true"] .games-track { an
 .nav-bar { display: grid; grid-template-columns: minmax(44px, max-content) minmax(0, 1fr) minmax(44px, max-content); align-items: center; gap: 8px; padding: 12px 16px 10px; min-height: 68px; flex-shrink: 0; }
 .sheet.fullscreen .nav-bar { padding-top: calc(var(--safe-top) + 8px); }
 .nav-bar .title { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Text buttons in sheet headers are glass capsules (m2: Cancel / Save). */
-.nav-bar .btn-plain {
-  height: 44px; padding: 0 16px; border-radius: 22px; display: inline-flex; align-items: center; white-space: nowrap; font-size: 16px; font-weight: 700;
-  background: var(--material); border: 0.75px solid var(--material-stroke); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
-}
-.nav-bar .btn-plain:disabled { opacity: 0.5; }
 /* Phones: slimmer capsules so a title like "Редактировать" still fits between Cancel and Save. */
 @media (max-width: 430px) {
   .nav-bar { gap: 6px; padding-left: 12px; padding-right: 12px; }
-  .nav-bar .btn-plain { padding: 0 13px; font-size: 15px; }
   .nav-bar .title { font-size: 17px; }
 }
-.nav-bar .icon-circle { width: 44px; height: 44px; background: var(--material); color: var(--text); box-shadow: inset 0 0 0 0.75px var(--material-stroke); }
 .nav-bar .lead { justify-self: start; }
 .nav-bar .trail { justify-self: end; }
 .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(var(--safe-bottom) + 24px); }
@@ -386,15 +336,12 @@ body:has(.sheet) .games-track, .swipe-card[aria-hidden="true"] .games-track { an
 }
 
 .sheet-footer { flex-shrink: 0; padding: 12px 20px calc(var(--safe-bottom) + 14px); background: color-mix(in srgb, var(--sheet-bg) 82%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-top: 0.5px solid var(--separator); }
-.detail-game { display: flex; align-items: center; gap: 13px; padding: 10px; border-radius: 18px; background: var(--card); width: 100%; text-align: left; transition: transform 0.15s; }
-.detail-game:active { transform: scale(0.98); }
 
 /* Pushed screen (NavigationLink) */
 .pushed { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; }
 .nav-header { display: flex; align-items: center; gap: 8px; padding: calc(var(--safe-top) + 6px) 8px 6px; min-height: 52px; flex-shrink: 0; border-bottom: 0.5px solid var(--separator); background: color-mix(in srgb, var(--bg) 85%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 /* Embedded in the wide chats split, which already applies the safe-area inset. */
 .nav-header.embedded { padding-top: 6px; }
-.back-btn { display: inline-flex; align-items: center; gap: 2px; color: var(--accent-text); font-size: 17px; padding: 6px; }
 .chat-nav {
   display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; padding: calc(var(--safe-top) + 8px) 12px 8px; min-height: 60px;
   border-bottom: 0; background: linear-gradient(var(--bg) 60%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -424,13 +371,6 @@ body:has(.sheet) .games-track, .swipe-card[aria-hidden="true"] .games-track { an
   flex: 1; min-height: 44px; max-height: 120px; padding: 12px 16px; border-radius: 22px; outline: 0; resize: none; font-size: 15px; line-height: 20px;
   background: var(--material); border: 0.75px solid var(--material-stroke); -webkit-backdrop-filter: blur(28px) saturate(190%); backdrop-filter: blur(28px) saturate(190%);
 }
-.send-btn { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--card); color: var(--text-2); flex-shrink: 0; transition: width 0.2s var(--ease), margin 0.2s var(--ease), opacity 0.2s, transform 0.25s var(--spring); }
-.send-btn:not(.ready) { width: 0; margin-left: -8px; opacity: 0; transform: scale(0.4); pointer-events: none; }
-.send-btn.ready { background: var(--bubble-mine); color: #fff; }
-.menu-pop { position: absolute; right: 8px; top: calc(100% + 4px); min-width: 230px; border-radius: 14px; overflow: hidden; z-index: 5; }
-.menu-pop button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 16px; font-size: 16px; }
-.menu-pop button + button { border-top: 0.5px solid var(--separator); }
-.menu-pop button.destructive { color: var(--red); }
 
 .report-list { margin: 0 16px; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; gap: 1px; background: var(--separator); }
 .report-list button { display: flex; align-items: center; gap: 14px; padding: 14px 20px; background: var(--card); font-size: 15px; text-align: left; transition: background 0.15s; }
@@ -439,10 +379,7 @@ body:has(.sheet) .games-track, .swipe-card[aria-hidden="true"] .games-track { an
 
 /* ── Search (App Store screenshot iphone-4) ────────────────────────────── */
 
-.hero-title { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; margin: 18px 0 8px; }
-/* Large display text may use the vivid violet (3:1 is enough at 34px/800), as in the search mockup. */
-.hero-title em { font-style: normal; color: var(--primary); }
-:root[data-theme="dark"] .hero-title em { color: #7262ea; }
+.hero-title { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; margin: 18px 0 14px; }
 .search-field { display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 18px; border-radius: 22px; color: var(--text-2); cursor: text; }
 .search-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 18px; font-weight: 500; color: var(--text); }
 .search-field input::placeholder { color: var(--text-3); }
@@ -567,25 +504,8 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
 .steam-import-row .s { font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.68); }
 .steam-import-row .secondary { color: rgba(255, 255, 255, 0.6); }
 
-/* Platform tabs above the game picker: the selected one is filled with its brand colour. */
-.game-tabs { gap: 8px; padding-top: 2px; padding-bottom: 8px; }
-.game-tab {
-  position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 8px; border-radius: 999px; flex-shrink: 0; white-space: nowrap;
-  font-size: 14px; font-weight: 800; color: var(--text); background: var(--card); box-shadow: inset 0 0 0 1px var(--material-stroke); transition: color 0.2s;
-}
-.game-tab > :not(.pill) { position: relative; z-index: 1; }
-.game-tab .pill { position: absolute; inset: 0; border-radius: inherit; background: var(--brand, var(--primary)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 4px 10px rgba(0, 0, 0, 0.18); }
-.game-tab.wanted .pill { background: var(--accent-grad); }
-.game-tab .glyph { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--brand, var(--primary)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); transition: background 0.2s; }
-.game-tab.wanted .glyph { background: var(--accent-grad); }
-.game-tab .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; color: var(--accent-text); background: color-mix(in srgb, var(--primary) 14%, transparent); }
-.game-tab.active { color: #fff; }
-.game-tab.active .glyph { background: rgba(255, 255, 255, 0.18); }
-.game-tab.active .count { color: #fff; background: rgba(255, 255, 255, 0.24); }
-
 /* Game picker: picked games as cover tiles, popular games and results as a cover grid. */
 .game-picker { display: flex; flex-direction: column; gap: 20px; container-type: inline-size; }
-.picker-search { height: 52px; }
 .picker-section { display: flex; flex-direction: column; gap: 10px; }
 .picker-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 2px; }
 .picker-head .title { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 800; }
@@ -686,17 +606,9 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
   background: radial-gradient(90% 70% at 85% 0%, rgba(164, 150, 247, 0.55), transparent 70%), linear-gradient(172deg, #5f54b4 0%, #433b6a 48%, #1c1930 100%);
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
-.hero-settings {
-  position: absolute; top: calc(var(--safe-top) + 12px); right: max(16px, calc((100% - var(--content-max)) / 2)); width: 44px; height: 44px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; color: #fff; background: rgba(255, 255, 255, 0.16) !important; border: 1px solid rgba(255, 255, 255, 0.22);
-}
 .hero-body { display: flex; align-items: center; gap: 18px; max-width: var(--content-max); margin: 0 auto; }
 .hero-name { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; }
 .hero-status { margin: 0; font-size: 15px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
-.hero-edit {
-  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 7px 12px; border-radius: 999px;
-  font-size: 12px; font-weight: 700; color: #fff; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.24);
-}
 .hero-stats { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; max-width: var(--content-max); margin: 22px auto 0; font-size: 15px; font-weight: 800; }
 .hero-stats > span { display: inline-flex; align-items: center; gap: 7px; }
 .hero-stats .hero-platforms { margin-left: auto; }
@@ -731,15 +643,9 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
 @media (min-width: 760px) { .card-face { max-width: 560px; margin: 0 auto; } }
 .progress-bar { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
 .progress-bar span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
-.settings-row { display: flex; align-items: center; gap: 14px; padding: 16px; margin: 0 16px 32px; border-radius: 20px; width: calc(100% - 32px); }
-.settings-row:active { opacity: 0.7; }
 
-.greeting-glow {
-  position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; pointer-events: none; opacity: 0.4; filter: blur(20px);
-  background: conic-gradient(color-mix(in srgb, var(--primary) 60%, transparent), color-mix(in srgb, var(--tertiary) 40%, transparent), color-mix(in srgb, var(--primary) 30%, transparent), color-mix(in srgb, var(--tertiary) 60%, transparent), color-mix(in srgb, var(--primary) 60%, transparent));
-  transition: transform 1.2s ease-in-out, opacity 1.2s ease-in-out, filter 1.2s ease-in-out;
-}
-.greeting-glow.expanded { transform: scale(calc(300vmax / 120px)); transform: scale(25); opacity: 0.8; filter: blur(40px); }
+.greeting-brand { position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 28px); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; color: var(--text-2); }
+.greeting-brand svg { color: var(--accent-text); }
 
 /* ── Skills profile (SkillsProfileSetupView.swift) ─────────────────────── */
 
@@ -747,8 +653,6 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
 .skill-option.selected { color: #fff; background: var(--accent-grad); box-shadow: none; }
 .plain-input { border: 0; outline: 0; font: inherit; font-size: 14px; padding: 10px 14px; border-radius: 12px; background: var(--card); color: var(--text); min-width: 0; }
 .portfolio-add { display: flex; align-items: center; gap: 10px; padding: 16px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent); width: 100%; text-align: left; }
-.btn-secondary { flex: 1; height: 52px; padding: 0 16px; border-radius: 16px; background: var(--card); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; text-align: center; }
-.btn-secondary:disabled { color: var(--text-3); }
 
 /* ── Onboarding (OnboardingView.swift) ─────────────────────────────────── */
 
@@ -756,26 +660,20 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
 .onboarding .progress-caps { max-width: 608px; width: 100%; margin: 0 auto; }
 .onboarding-body { flex: 1; overflow-y: auto; overflow-x: hidden; }
 .onboarding-nav { gap: 12px; padding: 12px 24px calc(var(--safe-bottom) + 32px); max-width: 608px; width: 100%; margin: 0 auto; }
-.onboarding-nav .btn-primary { flex: 1; }
 .check-row.selected-2 { box-shadow: inset 0 0 0 2px var(--primary); }
 
 /* ── Login (LoginView.swift) ───────────────────────────────────────────── */
 
 .login { background: linear-gradient(135deg, var(--bg), color-mix(in srgb, var(--tertiary) 28%, var(--bg))); }
-.login-glow { position: absolute; left: calc(50% - 90px - 240px); top: calc(50% - 270px - 240px); width: 480px; height: 480px; border-radius: 50%; pointer-events: none; filter: blur(18px); background: radial-gradient(circle, color-mix(in srgb, var(--primary) 42%, transparent), transparent 70%); animation: fade-in 1.1s ease-out both; }
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-.login-mark { position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.login-mark::before { content: ""; position: absolute; inset: -18%; border-radius: 50%; background: radial-gradient(circle, rgba(164, 150, 247, 0.55), rgba(164, 150, 247, 0.12) 52%, transparent 70%); }
-.login-mark img { position: relative; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 10px 24px rgba(92, 72, 223, 0.45)); }
-.feature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.feature-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 20px; min-width: 0; }
-.feature-tile .ico { width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--accent-grad); margin-bottom: 6px; }
-.feature-tile .title { font-size: 15px; font-weight: 700; }
-.feature-tile .text { font-size: 13px; line-height: 1.3; color: var(--text-2); }
+.login-mark { display: block; flex-shrink: 0; }
+/* The sample profile card and the two lines under it. */
+.login-sample { margin: 0; }
+.login-sample .card-face { margin: 0; cursor: default; pointer-events: none; }
+.login-sample .card-face .content { padding-bottom: 22px; }
+.login-sample figcaption { margin-top: 8px; font-size: 12px; font-weight: 600; text-align: center; color: var(--text-2); }
+.login-points { margin: 16px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600; line-height: 1.35; text-align: center; }
 .login-legal { margin: 4px 0 0; font-size: 12px; line-height: 1.45; text-align: center; color: var(--text-2); }
 .login-legal a { color: var(--accent-text); font-weight: 600; }
-.login-btn { height: 54px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; color: #fff; font-size: 16px; font-weight: 600; width: 100%; transition: transform 0.15s; }
-.login-btn:active { transform: scale(0.98); }
 
 /* ── Story viewer (CommunityStoryViewer) ───────────────────────────────── */
 
@@ -787,22 +685,16 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
 .story-image-shade { position: absolute; inset: 0; background: rgba(0,0,0,0.38); }
 .story-art { position: absolute; right: -46px; top: 12%; color: #fff; opacity: 0.1; transform: rotate(-12deg); pointer-events: none; }
 .story-inner { position: relative; height: 100%; display: flex; flex-direction: column; max-width: 600px; margin: 0 auto; padding: calc(var(--safe-top) + 8px) 22px calc(var(--safe-bottom) + 34px); }
-.story-nav { display: none; position: relative; z-index: 1; width: 52px; height: 52px; border-radius: 50%; align-items: center; justify-content: center; color: #fff; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); transition: background 0.15s, opacity 0.15s; }
-.story-nav:disabled { opacity: 0.3; }
-@media (hover: hover) and (pointer: fine) { .story-nav:not(:disabled):hover { background: rgba(255, 255, 255, 0.18); } }
 /* Desktop: the story is a phone-sized stage in the middle, with arrows beside it. */
 /* From 760px tall the stage is at least phone-sized (376×669), so what fits on a phone fits here. */
 @media (min-width: 760px) and (min-height: 760px) {
   .story-stage { position: relative; inset: auto; height: min(88vh, 860px); aspect-ratio: 9 / 16; border-radius: 28px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
   .story-stage .story-inner { padding: 16px 22px 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
-  .story-nav { display: flex; }
 }
 .story-progress { display: flex; gap: 4px; }
 .story-progress > div { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.3); overflow: hidden; }
 .story-progress span { display: block; height: 100%; background: rgba(255,255,255,0.92); border-radius: inherit; }
-.story-close { width: 36px; height: 36px; border-radius: 50%; background: rgba(0,0,0,0.22); color: #fff; display: flex; align-items: center; justify-content: center; }
 .story-symbol { width: 64px; height: 64px; border-radius: 20px; display: flex; align-items: center; justify-content: center; margin-bottom: 22px; background: rgba(255,255,255,0.16); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
-.story-cta { width: 100%; margin-top: 26px; padding: 15px 0; border-radius: 18px; background: #fff; font-size: 15px; font-weight: 700; text-align: center; position: relative; z-index: 2; }
 
 /* ── AirShare (AirShareView.swift) ─────────────────────────────────────── */
 
@@ -822,11 +714,6 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
 }
 .phone-illus .notch { position: absolute; top: 9px; left: 50%; width: 36px; height: 10px; margin-left: -18px; border-radius: 6px; background: #121018; }
 .phone-avatar { display: flex; border-radius: 50%; box-shadow: 0 0 0 3px #7f6ef0, 0 6px 14px rgba(40, 30, 90, 0.3); }
-.airshare-start {
-  position: relative; width: calc(100% - 48px); max-width: 420px; height: 58px; border-radius: 20px; font-size: 17px; font-weight: 800; color: #1a1440; text-align: center;
-  background: linear-gradient(90deg, #c8bfff, #9a8af5); box-shadow: 0 14px 30px rgba(140, 120, 245, 0.35); transition: transform 0.18s var(--spring);
-}
-.airshare-start:active { transform: scale(0.97); }
 .airshare-pill {
   position: relative; display: flex; align-items: center; gap: 10px; width: calc(100% - 48px); max-width: 420px; padding: 16px 20px; border-radius: 20px;
   background: var(--card); border: 1px solid var(--material-stroke); font-size: 16px; font-weight: 800;
@@ -841,10 +728,6 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
 .inner-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - 12px); z-index: 62; border-radius: 28px 28px 0 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: var(--sheet-bg); box-shadow: 0 -10px 40px rgba(0,0,0,0.25); }
 .inner-grabber { display: flex; justify-content: center; width: 100%; padding: 14px 0 24px; touch-action: none; cursor: grab; }
 .inner-grabber > span { width: 40px; height: 4px; border-radius: 2px; background: var(--text-3); }
-.airshare-btn { flex: 1; height: 52px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 600; }
-.airshare-btn.skip { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
-.airshare-btn.like { color: #fff; background: linear-gradient(90deg, var(--primary), var(--tertiary)); }
-.airshare-btn:active { transform: scale(0.97); }
 
 /* ── Action sheet (confirmationDialog) ─────────────────────────────────── */
 
@@ -864,8 +747,6 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
 .progress-caps { display: flex; gap: 6px; }
 .progress-caps span { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 12%, transparent); transition: background 0.3s var(--ease); }
 .progress-caps span.on { background: var(--accent-grad); }
-.select-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; width: 100%; transition: box-shadow 0.2s; }
-.select-row.selected { box-shadow: inset 0 0 0 2px var(--primary); }
 .gradient-border { position: relative; }
 .gradient-border::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px; pointer-events: none;
@@ -885,8 +766,6 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
 .toast.error { color: var(--red); }
 .lightbox { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,0.92); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .lightbox img { max-height: 100%; max-width: 100%; border-radius: 12px; }
-.qr-box { background: #fff; padding: 14px; border-radius: 22px; display: inline-flex; }
-.qr-box canvas, .qr-box img { width: min(220px, 60vw); height: auto; image-rendering: pixelated; }
 
 /* Chats: list + conversation side by side on iPad / desktop */
 .split { display: flex; height: 100%; }
@@ -899,7 +778,6 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
   .split-detail .confirm-banner { width: auto; margin-left: var(--pane-pad); margin-right: var(--pane-pad); }
   /* The tab bar docks to the list column, so it never covers the conversation. */
   .tabbar-wrap.chats { right: auto; width: 360px; }
-  .tabbar-wrap.chats .tabbar { width: 244px; }
 }
 
 /* ── Engines without color-mix() (iOS 15 WKWebView, Android WebView < 111) ── */
@@ -912,18 +790,15 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
   .lg-button[data-variant="filled"]:hover { background-color: var(--lg-button-fill); }
   .lg-button[data-variant="filled"]:is(:active, [data-pressed]) { filter: brightness(0.88); }
   .glass { background: var(--card); border: 1px solid var(--separator); }
-  .capsule-btn, .type-badge, .textarea { border: 1px solid var(--separator); }
+  .type-badge, .textarea { border: 1px solid var(--separator); }
   .avatar { color: var(--text-2); background: var(--card); }
   .platform-badge { background: var(--fill); }
   .list-row.active { background: rgba(92, 72, 223, 0.16); }
   .progress-caps span { background: var(--fill); }
   .chip.primary { background: rgba(92, 72, 223, 0.16); }
-  .tab-pill { background: var(--fill); }
   .tab-avatar { box-shadow: 0 0 0 1.5px var(--separator); }
-  .chip.tertiary { background: rgba(164, 150, 247, 0.3); }
   .stories-handle .bar { background: var(--text-3); }
   .segmented .thumb { background: var(--fill); }
-  .airshare-btn.skip { background: rgba(255, 59, 48, 0.12); }
   .nav-header { background: var(--bg); }
   .sheet-footer { background: var(--sheet-bg); }
   .report-list button.selected { background: linear-gradient(rgba(92, 72, 223, 0.08), rgba(92, 72, 223, 0.08)) var(--card); }
@@ -933,7 +808,7 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
   .platform-tile .mark { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
   .sub-row:not(.selected), .skill-option { box-shadow: inset 0 0 0 1px var(--separator); }
   .portfolio-add { box-shadow: inset 0 0 0 1px rgba(92, 72, 223, 0.3); }
-  .sub-icon, .edit-row .ico, .picker-counter, .game-tab .count { background: rgba(92, 72, 223, 0.14); }
+  .sub-icon, .edit-row .ico, .picker-counter { background: rgba(92, 72, 223, 0.14); }
   .picker-counter.full { background: rgba(255, 149, 0, 0.16); }
   .picked-empty { border-color: var(--separator); }
   .cover-card.custom .custom-art { background: var(--card); border-color: rgba(92, 72, 223, 0.45); }
@@ -945,8 +820,6 @@ body:has(.sheet) .marquee-track { animation-play-state: paused; }
   .airshare-row { border: 1px solid rgba(92, 72, 223, 0.25); }
   .airshare-glow { background: radial-gradient(circle, rgba(92, 72, 223, 0.3), transparent 70%); }
   .login { background: linear-gradient(135deg, rgba(164, 150, 247, 0), rgba(164, 150, 247, 0.28)) var(--bg); }
-  .login-glow { background: radial-gradient(circle, rgba(92, 72, 223, 0.42), transparent 70%); }
-  .greeting-glow { background: conic-gradient(rgba(92, 72, 223, 0.6), rgba(164, 150, 247, 0.4), rgba(92, 72, 223, 0.3), rgba(164, 150, 247, 0.6), rgba(92, 72, 223, 0.6)); }
   .gradient-border::after { background: conic-gradient(from var(--angle, 0deg), var(--primary), var(--tertiary), rgba(92, 72, 223, 0.5), rgba(164, 150, 247, 0.7), var(--primary)); }
   .spinner { border: 2.5px solid rgba(92, 72, 223, 0.25); border-top-color: var(--primary); }
   /* The story card's colors are inline (accent per story); keep an opaque base under them

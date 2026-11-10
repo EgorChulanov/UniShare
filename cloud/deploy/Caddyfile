@@ -1,8 +1,25 @@
+{
+	servers {
+		timeouts {
+			# A client gets ten seconds to send its request line and headers, and an idle
+			# keep-alive connection is closed after two minutes, so stalled connections
+			# cannot pile up. Slow request bodies are cut by the app itself (60 seconds);
+			# no body or write timeout is set here because those would also end WebSockets.
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
 {$DOMAIN} {
 	encode zstd gzip
+	# The largest upload is a 10 MiB chat photo; anything bigger is refused at the door.
+	request_body {
+		max_size 11MB
+	}
 	reverse_proxy app:8080
 	header {
-		Strict-Transport-Security "max-age=31536000"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
 	}
 }

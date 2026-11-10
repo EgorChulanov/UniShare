@@ -2,12 +2,13 @@
 // notifications about matches and messages.
 import { Bot, InlineKeyboard, webhookCallback, type Context } from "grammy";
 import type { UserFromGetMe } from "grammy/types";
-import { decodeDeepLink, encodeDeepLink, webLink, type DeepLink, type ProfileCard } from "@unishare/shared";
+import { decodeDeepLink, encodeDeepLink, telegramAppLink, webLink, type DeepLink, type ProfileCard } from "@unishare/shared";
 import { config } from "../config";
 import { retryViaFallbackRoutes, selectTelegramRoute, telegramAgent, telegramRoute } from "./telegram-route";
 import { query, queryOne } from "../db";
 import { claimAdmin, moderateReport } from "../admin";
 import { HttpError } from "../lib/errors";
+import { ensureInviteCode } from "../referrals";
 
 type Lang = "ru" | "en" | "uk" | "be";
 
@@ -24,88 +25,113 @@ const COPY: Record<Lang, {
   support: string;
   openProfile: string;
   shareTitle: string;
+  /** Lines of a shared profile: "{rating} out of 5", "Platforms", "Plays". */
+  shareRating: string;
+  sharePlatforms: string;
+  sharePlays: string;
+  /** /invite: {link} is the personal link, {count} the confirmed invites. */
+  invite: string;
+  inviteNoProfile: string;
+  inviteSend: string;
+  inviteOpen: string;
+  /** What the friend reads next to the link. */
+  inviteShare: string;
 }> = {
   ru: {
     welcome:
-      "Привет! 👋 Это <b>UniShare</b> — поиск тиммейтов и обмен игровыми библиотеками для PlayStation, Xbox, Nintendo, Steam и Epic Games.\n\n" +
-      "• Листай анкеты и ставь лайки\n• Взаимный лайк = личный чат\n• Уведомления о мэтчах и сообщениях приходят сюда\n\n" +
-      "🔒 Никогда не отправляй пароли, коды и платёжные данные.",
-    open: "🎮 Открыть UniShare",
-    feed: "🃏 Анкеты",
-    chats: "💬 Чаты",
-    profile: "👤 Профиль",
-    nearby: "📡 AirShare",
+      "Привет. Это <b>UniShare</b>: здесь ищут тиммейтов для PlayStation, Xbox, Switch и ПК.\n\nСобери анкету и лайкай тех, с кем хочешь сыграть. Если лайк взаимный, откроется чат, а я напишу сюда.\n\nПароли и коды не нужны ни мне, ни тиммейтам. Не отправляй их никому.",
+    open: "Открыть UniShare",
+    feed: "Лента",
+    chats: "Чаты",
+    profile: "Профиль",
+    nearby: "AirShare",
     help:
-      "<b>Как пользоваться UniShare</b>\n\n" +
-      "1. Открой приложение кнопкой ниже и заполни анкету: платформы, игры, навыки.\n" +
-      "2. Свайпай вправо тех, с кем хочешь играть или меняться играми.\n" +
-      "3. При взаимном лайке появится чат, а я пришлю уведомление.\n" +
-      "4. Встретились с другом? Откройте AirShare на обоих телефонах — анкеты появятся сами.\n\n" +
-      "Команды: /feed /chats /profile /nearby /privacy /support",
-    fallback: "Я не читаю сообщения — вся переписка в приложении. Открой UniShare 👇",
+      "<b>Как пользоваться UniShare</b>\n\n1. Открой приложение кнопкой ниже и собери анкету: платформы, игры, навыки.\n2. Лайкай в ленте тех, с кем хочешь сыграть.\n3. Взаимный лайк открывает чат. Я пришлю уведомление.\n4. Друг рядом? Откройте AirShare на обоих телефонах.\n\nКоманды: /feed /chats /profile /nearby /invite /privacy /support",
+    fallback: "Я только присылаю уведомления. Чаты в приложении:",
     privacy: "Политика конфиденциальности и правила:",
     support: "Поддержка UniShare:",
     openProfile: "Открыть анкету",
     shareTitle: "Анкета игрока в UniShare",
+    shareRating: "{rating} из 5",
+    sharePlatforms: "Платформы",
+    sharePlays: "Играет в",
+    invite: "Вот твоя ссылка в UniShare:\n{link}\n\nОтправь её тому, с кем уже играешь. Когда друг заполнит анкету и освоится, это засчитается: твоя анкета на 3 дня поднимется в ленте, а за 1, 3, 5, 10 и 25 друзей на ней появляется значок.\n\nДрузей в игре: {count}",
+    inviteNoProfile: "Ссылка появится, когда у тебя будет анкета. Открой UniShare и заполни её, это пара минут.",
+    inviteSend: "Отправить другу",
+    inviteOpen: "Мои приглашения",
+    inviteShare: "Я в UniShare, тут ищут, с кем поиграть. Заходи, найдёмся.",
   },
   en: {
     welcome:
-      "Hi! 👋 This is <b>UniShare</b> — find teammates and swap game libraries on PlayStation, Xbox, Nintendo, Steam and Epic Games.\n\n" +
-      "• Browse profiles and like them\n• A mutual like opens a private chat\n• Match and message notifications arrive here\n\n" +
-      "🔒 Never send passwords, codes or payment details.",
-    open: "🎮 Open UniShare",
-    feed: "🃏 Profiles",
-    chats: "💬 Chats",
-    profile: "👤 Profile",
-    nearby: "📡 AirShare",
+      "Hi. This is <b>UniShare</b>, a place to find teammates on PlayStation, Xbox, Switch and PC.\n\nBuild a profile and like the players you want to play with. If the like is mutual, a chat opens and I'll message you here.\n\nNeither I nor your teammates need passwords or codes. Don't send them to anyone.",
+    open: "Open UniShare",
+    feed: "Feed",
+    chats: "Chats",
+    profile: "Profile",
+    nearby: "AirShare",
     help:
-      "<b>How UniShare works</b>\n\n" +
-      "1. Open the app and fill in your platforms, games and skills.\n" +
-      "2. Swipe right on players you want to team up or trade games with.\n" +
-      "3. A mutual like opens a chat and I will notify you.\n" +
-      "4. Met a friend? Open AirShare on both phones and your profiles appear instantly.\n\n" +
-      "Commands: /feed /chats /profile /nearby /privacy /support",
-    fallback: "I don't read messages — all conversations happen in the app. Open UniShare 👇",
+      "<b>How to use UniShare</b>\n\n1. Open the app with the button below and build a profile: platforms, games, skills.\n2. In the feed, like the players you want to play with.\n3. A mutual like opens a chat. I'll send a notification.\n4. Friend nearby? Open AirShare on both phones.\n\nCommands: /feed /chats /profile /nearby /invite /privacy /support",
+    fallback: "I only send notifications. Chats are in the app:",
     privacy: "Privacy policy and community rules:",
     support: "UniShare support:",
     openProfile: "Open profile",
     shareTitle: "Player profile on UniShare",
+    shareRating: "{rating} out of 5",
+    sharePlatforms: "Platforms",
+    sharePlays: "Plays",
+    invite: "Here is your UniShare link:\n{link}\n\nSend it to someone you already play with. It counts once your friend fills in a profile and settles in: your card moves up in the feed for 3 days, and at 1, 3, 5, 10 and 25 friends it gets a badge.\n\nFriends who joined: {count}",
+    inviteNoProfile: "The link appears once you have a profile. Open UniShare and fill it in, it takes a couple of minutes.",
+    inviteSend: "Send to a friend",
+    inviteOpen: "My invites",
+    inviteShare: "I'm on UniShare, a place to find people to play with. Come join me.",
   },
   uk: {
     welcome:
-      "Привіт! 👋 Це <b>UniShare</b> — пошук тіммейтів і обмін ігровими бібліотеками для PlayStation, Xbox, Nintendo, Steam та Epic Games.\n\n" +
-      "• Гортай анкети й став лайки\n• Взаємний лайк = особистий чат\n• Сповіщення про метчі й повідомлення приходять сюди\n\n" +
-      "🔒 Ніколи не надсилай паролі, коди та платіжні дані.",
-    open: "🎮 Відкрити UniShare",
-    feed: "🃏 Анкети",
-    chats: "💬 Чати",
-    profile: "👤 Профіль",
-    nearby: "📡 AirShare",
+      "Привіт. Це <b>UniShare</b>: тут шукають тіммейтів для PlayStation, Xbox, Switch і ПК.\n\nЗбери анкету й лайкай тих, з ким хочеш зіграти. Якщо лайк взаємний, відкриється чат, а я напишу сюди.\n\nПаролі й коди не потрібні ні мені, ні тіммейтам. Не надсилай їх нікому.",
+    open: "Відкрити UniShare",
+    feed: "Стрічка",
+    chats: "Чати",
+    profile: "Профіль",
+    nearby: "AirShare",
     help:
-      "<b>Як користуватися UniShare</b>\n\n1. Відкрий застосунок і заповни анкету.\n2. Свайпай вправо тих, з ким хочеш грати.\n3. Взаємний лайк відкриває чат, а я надішлю сповіщення.\n4. Зустрілися з другом? Відкрийте AirShare на обох телефонах.\n\nКоманди: /feed /chats /profile /nearby /privacy /support",
-    fallback: "Я не читаю повідомлення — листування в застосунку. Відкрий UniShare 👇",
+      "<b>Як користуватися UniShare</b>\n\n1. Відкрий застосунок кнопкою нижче і збери анкету: платформи, ігри, навички.\n2. Лайкай у стрічці тих, з ким хочеш зіграти.\n3. Взаємний лайк відкриває чат. Я надішлю сповіщення.\n4. Друг поруч? Відкрийте AirShare на обох телефонах.\n\nКоманди: /feed /chats /profile /nearby /invite /privacy /support",
+    fallback: "Я лише надсилаю сповіщення. Чати в застосунку:",
     privacy: "Політика конфіденційності та правила:",
     support: "Підтримка UniShare:",
     openProfile: "Відкрити анкету",
     shareTitle: "Анкета гравця в UniShare",
+    shareRating: "{rating} із 5",
+    sharePlatforms: "Платформи",
+    sharePlays: "Грає в",
+    invite: "Ось твоє посилання в UniShare:\n{link}\n\nНадішли його тому, з ким уже граєш. Коли друг заповнить анкету й освоїться, це зарахується: твоя анкета на 3 дні підніметься у стрічці, а за 1, 3, 5, 10 і 25 друзів на ній з'являється значок.\n\nДрузів у грі: {count}",
+    inviteNoProfile: "Посилання з'явиться, коли в тебе буде анкета. Відкрий UniShare і заповни її, це кілька хвилин.",
+    inviteSend: "Надіслати другу",
+    inviteOpen: "Мої запрошення",
+    inviteShare: "Я в UniShare, тут шукають, з ким пограти. Заходь, знайдемося.",
   },
   be: {
     welcome:
-      "Прывітанне! 👋 Гэта <b>UniShare</b> — пошук тымейтаў і абмен гульнявымі бібліятэкамі для PlayStation, Xbox, Nintendo, Steam і Epic Games.\n\n" +
-      "• Гартай анкеты і стаў лайкі\n• Узаемны лайк = асабісты чат\n• Апавяшчэнні пра мэтчы і паведамленні прыходзяць сюды\n\n" +
-      "🔒 Ніколі не адпраўляй паролі, коды і плацежныя даныя.",
-    open: "🎮 Адкрыць UniShare",
-    feed: "🃏 Анкеты",
-    chats: "💬 Чаты",
-    profile: "👤 Профіль",
-    nearby: "📡 AirShare",
+      "Прывітанне. Гэта <b>UniShare</b>: тут шукаюць тымейтаў для PlayStation, Xbox, Switch і ПК.\n\nЗбяры анкету і лайкай тых, з кім хочаш згуляць. Калі лайк узаемны, адкрыецца чат, а я напішу сюды.\n\nПаролі і коды не патрэбныя ні мне, ні тымейтам. Не адпраўляй іх нікому.",
+    open: "Адкрыць UniShare",
+    feed: "Стужка",
+    chats: "Чаты",
+    profile: "Профіль",
+    nearby: "AirShare",
     help:
-      "<b>Як карыстацца UniShare</b>\n\n1. Адкрый праграму і запоўні анкету.\n2. Свайпай управа тых, з кім хочаш гуляць.\n3. Узаемны лайк адкрывае чат, а я дашлю апавяшчэнне.\n4. Сустрэліся з сябрам? Адкрыйце AirShare на абодвух тэлефонах.\n\nКаманды: /feed /chats /profile /nearby /privacy /support",
-    fallback: "Я не чытаю паведамленні — перапіска ў праграме. Адкрый UniShare 👇",
+      "<b>Як карыстацца UniShare</b>\n\n1. Адкрый праграму кнопкай ніжэй і збяры анкету: платформы, гульні, навыкі.\n2. Лайкай у стужцы тых, з кім хочаш згуляць.\n3. Узаемны лайк адкрывае чат. Я дашлю апавяшчэнне.\n4. Сябар побач? Адкрыйце AirShare на абодвух тэлефонах.\n\nКаманды: /feed /chats /profile /nearby /invite /privacy /support",
+    fallback: "Я толькі дасылаю апавяшчэнні. Чаты ў праграме:",
     privacy: "Палітыка канфідэнцыйнасці і правілы:",
     support: "Падтрымка UniShare:",
     openProfile: "Адкрыць анкету",
     shareTitle: "Анкета гульца ў UniShare",
+    shareRating: "{rating} з 5",
+    sharePlatforms: "Платформы",
+    sharePlays: "Гуляе ў",
+    invite: "Вось твая спасылка ў UniShare:\n{link}\n\nДашлі яе таму, з кім ужо гуляеш. Калі сябар запоўніць анкету і асвоіцца, гэта залічыцца: твая анкета на 3 дні падымецца ў стужцы, а за 1, 3, 5, 10 і 25 сяброў на ёй з'яўляецца значок.\n\nСяброў у гульні: {count}",
+    inviteNoProfile: "Спасылка з'явіцца, калі ў цябе будзе анкета. Адкрый UniShare і запоўні яе, гэта пара хвілін.",
+    inviteSend: "Даслаць сябру",
+    inviteOpen: "Мае запрашэнні",
+    inviteShare: "Я ў UniShare, тут шукаюць, з кім пагуляць. Заходзь, знойдземся.",
   },
 };
 
@@ -204,6 +230,25 @@ export function createTelegramBot(): Bot | null {
   bot.command("profile", screenCommand("profile"));
   bot.command("nearby", screenCommand("nearby"));
 
+  // The personal invite link. The bot only ever answers the person who asked: it never writes to the invited friend.
+  bot.command("invite", async (ctx) => {
+    if (ctx.chat.type !== "private" || !ctx.from) return;
+    const lang = await userLanguage(ctx);
+    const t = COPY[lang];
+    const message = await inviteMessage(String(ctx.from.id), lang).catch(() => null);
+    if (!message) {
+      await ctx.reply(t.inviteNoProfile, { reply_markup: new InlineKeyboard().webApp(t.open, appUrl()) });
+      return;
+    }
+    await ctx.reply(message.text, {
+      link_preview_options: { is_disabled: true },
+      reply_markup: new InlineKeyboard()
+        .url(t.inviteSend, message.shareUrl)
+        .row()
+        .webApp(t.inviteOpen, appUrl({ kind: "screen", screen: "invite" })),
+    });
+  });
+
   bot.command("help", async (ctx) => {
     const t = COPY[await userLanguage(ctx)];
     await ctx.reply(t.help, { parse_mode: "HTML", reply_markup: mainKeyboard(t) });
@@ -266,6 +311,30 @@ export function createTelegramBot(): Bot | null {
   return bot;
 }
 
+/**
+ * What /invite answers: the link of the UniShare account behind this Telegram id and a
+ * t.me/share/url address that opens Telegram's own "send to" dialog. Null without a finished profile.
+ */
+export async function inviteMessage(telegramId: string, lang: Lang = "ru"): Promise<{ text: string; link: string; shareUrl: string } | null> {
+  const user = await queryOne<{ uid: string; invites_confirmed: number }>(
+    `select u.uid, u.invites_confirmed from user_identities i join users u on u.uid = i.user_id
+     where i.provider = 'telegram' and i.provider_user_id = $1 and u.onboarding_complete and u.account_state = 'active'`,
+    [telegramId],
+  );
+  if (!user) return null;
+  const code = await ensureInviteCode(user.uid);
+  const invite: DeepLink = { kind: "invite", code };
+  const link = config.telegram.botUsername
+    ? telegramAppLink(config.telegram.botUsername, config.telegram.appShortName, invite)
+    : appUrl(invite);
+  const t = COPY[lang];
+  return {
+    text: t.invite.replace("{link}", link).replace("{count}", String(user.invites_confirmed)),
+    link,
+    shareUrl: `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t.inviteShare)}`,
+  };
+}
+
 export function telegramWebhookHandler() {
   if (!bot) return null;
   if (config.telegram.mode === "webhook" && !adminButtonsEnabled()) {
@@ -301,10 +370,10 @@ export async function prepareProfileShare(telegramUserId: number, card: ProfileC
     : appUrl({ kind: "profile", uid: card.uid });
   const games = [...new Set(Object.values(card.platformGames).flat().map((game) => game!.name))].slice(0, 6);
   const lines = [
-    `🎮 <b>${escapeHtml(card.username)}</b>${card.rating > 0 ? ` · ⭐ ${card.rating.toFixed(1)}` : ""}`,
+    `<b>${escapeHtml(card.username)}</b>${card.rating > 0 ? `, ${t.shareRating.replace("{rating}", card.rating.toFixed(1))}` : ""}`,
     card.status ? escapeHtml(card.status) : null,
-    card.platforms.length ? `🕹 ${card.platforms.join(" · ")}` : null,
-    games.length ? `🎯 ${escapeHtml(games.join(", "))}` : null,
+    card.platforms.length ? `${t.sharePlatforms}: ${card.platforms.join(", ")}` : null,
+    games.length ? `${t.sharePlays}: ${escapeHtml(games.join(", "))}` : null,
   ].filter(Boolean);
   try {
     const prepared = await bot.api.savePreparedInlineMessage(
@@ -377,12 +446,12 @@ async function applyTelegramSetup(log: (message: string) => void): Promise<void>
   const commands = {
     ru: [
       ["start", "Открыть UniShare"], ["feed", "Анкеты игроков"], ["chats", "Мои чаты и мэтчи"],
-      ["profile", "Мой профиль"], ["nearby", "AirShare: анкеты рядом"], ["help", "Как это работает"],
+      ["profile", "Мой профиль"], ["nearby", "AirShare: анкеты рядом"], ["invite", "Позвать друга"], ["help", "Как это работает"],
       ["privacy", "Конфиденциальность"], ["support", "Поддержка"],
     ],
     en: [
       ["start", "Open UniShare"], ["feed", "Player profiles"], ["chats", "My chats and matches"],
-      ["profile", "My profile"], ["nearby", "AirShare: profiles nearby"], ["help", "How it works"],
+      ["profile", "My profile"], ["nearby", "AirShare: profiles nearby"], ["invite", "Invite a friend"], ["help", "How it works"],
       ["privacy", "Privacy"], ["support", "Support"],
     ],
   } as const;
@@ -391,21 +460,16 @@ async function applyTelegramSetup(log: (message: string) => void): Promise<void>
   await api.setMyCommands(commands.ru.map(([command, description]) => ({ command, description })), { language_code: "uk" });
   await api.setMyCommands(commands.ru.map(([command, description]) => ({ command, description })), { language_code: "be" });
 
-  await api.setMyShortDescription(
-    "Тиммейты и обмен играми: PlayStation, Xbox, Nintendo, Steam. Свайпай анкеты, находи мэтчи, общайся.",
-    { language_code: "ru" },
-  );
-  await api.setMyShortDescription("Find teammates and swap game libraries across PlayStation, Xbox, Nintendo and Steam.");
+  await api.setMyShortDescription("Тиммейты по твоим играм: PlayStation, Xbox, Switch, ПК.", { language_code: "ru" });
+  await api.setMyShortDescription("Teammates for the games you play: PlayStation, Xbox, Switch, PC.");
   await api.setMyDescription(
-    "UniShare — приложение для геймеров прямо в Telegram.\n\n" +
-      "🃏 Анкеты игроков с играми и платформами\n❤️ Взаимный лайк открывает личный чат\n📡 AirShare: обмен анкетами рядом\n🔍 Поиск игр и игроков\n" +
-      "🔔 Уведомления о мэтчах и сообщениях\n\nНажми «Запустить», чтобы начать.",
+    "Тиммейты для PlayStation, Xbox, Switch и ПК.\n\n" +
+      "Собери анкету с играми и лайкай игроков в ленте. Взаимный лайк открывает чат. Уведомления приходят в этот бот.",
     { language_code: "ru" },
   );
   await api.setMyDescription(
-    "UniShare is a gaming social app right inside Telegram.\n\n" +
-      "🃏 Player cards with games and platforms\n❤️ A mutual like opens a private chat\n📡 AirShare: swap profiles nearby\n🔍 Search games and players\n" +
-      "🔔 Match and message notifications\n\nPress Start to begin.",
+    "Teammates for PlayStation, Xbox, Switch and PC.\n\n" +
+      "Build a profile with your games and like players in the feed. A mutual like opens a chat. Notifications arrive in this bot.",
   );
 
   if (config.publicUrl.startsWith("https://")) {
@@ -462,25 +526,25 @@ type AdminCopy = {
 
 const ADMIN_COPY: Record<Lang, AdminCopy> = {
   ru: {
-    claimed: "✅ Готово! Теперь вы администратор UniShare. Админ-панель открывается кнопкой ниже и в настройках приложения.",
+    claimed: "Готово, права администратора выданы. Панель открывается кнопкой ниже и из настроек.",
     alreadyAdmin: "Вы уже администратор UniShare.",
     invalidCode: "Код не подошёл.",
     noAccount: "Сначала откройте UniShare в Telegram: к этому аккаунту ещё не привязан профиль.",
     rateLimited: "Слишком много попыток. Попробуйте позже.",
-    openPanel: "🛠 Админ-панель",
+    openPanel: "Админ-панель",
     open: "Открыть",
-    ban: "🚫 Забанить",
+    ban: "Забанить",
     reject: "Отклонить",
     newBug: "🐞 <b>Сообщение о проблеме</b>",
     newReport: "🚩 <b>Новая жалоба</b>",
     from: "от",
     reason: "Причина",
     reportsTotal: "Всего жалоб на пользователя: {0}",
-    screenshot: "📎 Есть скриншот",
-    banned: "🚫 <b>Забанен</b> · {0}",
-    suspended: "❄️ <b>Заморожен</b> · {0}",
-    resolved: "✅ <b>Жалоба закрыта</b> · {0}",
-    rejected: "✖️ <b>Жалоба отклонена</b> · {0}",
+    screenshot: "Есть скриншот",
+    banned: "<b>Забанен</b> · {0}",
+    suspended: "<b>Заморожен</b> · {0}",
+    resolved: "<b>Жалоба закрыта</b> · {0}",
+    rejected: "<b>Жалоба отклонена</b> · {0}",
     noAccess: "Нет доступа: вы не администратор.",
     done: "Готово",
     failed: "Не получилось. Откройте админ-панель.",
@@ -491,33 +555,33 @@ const ADMIN_COPY: Record<Lang, AdminCopy> = {
     insecure: "Кнопки отключены: на сервере не задан TELEGRAM_WEBHOOK_SECRET. Откройте админ-панель.",
     reasons: {
       "report.reason.spam": "Спам",
-      "report.reason.content": "Недопустимый контент",
+      "report.reason.content": "Неприемлемые фото или текст",
       "report.reason.harassment": "Оскорбления или травля",
-      "report.reason.fake": "Поддельный профиль",
-      "report.reason.underage": "Несовершеннолетний пользователь",
+      "report.reason.fake": "Фейк",
+      "report.reason.underage": "Младше 16 лет",
       "report.reason.other": "Другая причина",
     },
   },
   en: {
-    claimed: "✅ Done! You are now a UniShare admin. Open the admin panel with the button below or from the app settings.",
+    claimed: "Done, you now have admin rights. The panel opens with the button below and from Settings.",
     alreadyAdmin: "You are already a UniShare admin.",
     invalidCode: "The code did not work.",
     noAccount: "Open UniShare in Telegram first: this account has no profile yet.",
     rateLimited: "Too many attempts. Try again later.",
-    openPanel: "🛠 Admin panel",
+    openPanel: "Admin panel",
     open: "Open",
-    ban: "🚫 Ban",
+    ban: "Ban",
     reject: "Dismiss",
     newBug: "🐞 <b>Problem report</b>",
     newReport: "🚩 <b>New user report</b>",
     from: "from",
     reason: "Reason",
     reportsTotal: "Reports against this user: {0}",
-    screenshot: "📎 Screenshot attached",
-    banned: "🚫 <b>Banned</b> · {0}",
-    suspended: "❄️ <b>Suspended</b> · {0}",
-    resolved: "✅ <b>Report resolved</b> · {0}",
-    rejected: "✖️ <b>Report dismissed</b> · {0}",
+    screenshot: "Screenshot attached",
+    banned: "<b>Banned</b> · {0}",
+    suspended: "<b>Suspended</b> · {0}",
+    resolved: "<b>Report resolved</b> · {0}",
+    rejected: "<b>Report dismissed</b> · {0}",
     noAccess: "No access: you are not an admin.",
     done: "Done",
     failed: "That did not work. Open the admin panel.",
@@ -528,33 +592,33 @@ const ADMIN_COPY: Record<Lang, AdminCopy> = {
     insecure: "Buttons are off: TELEGRAM_WEBHOOK_SECRET is not set on the server. Open the admin panel.",
     reasons: {
       "report.reason.spam": "Spam",
-      "report.reason.content": "Inappropriate content",
+      "report.reason.content": "Unacceptable photos or text",
       "report.reason.harassment": "Harassment or bullying",
-      "report.reason.fake": "Fake profile",
-      "report.reason.underage": "Underage user",
+      "report.reason.fake": "Fake",
+      "report.reason.underage": "Under 16",
       "report.reason.other": "Other reason",
     },
   },
   uk: {
-    claimed: "✅ Готово! Тепер ви адміністратор UniShare. Адмін-панель відкривається кнопкою нижче та в налаштуваннях застосунку.",
+    claimed: "Готово, права адміністратора видано. Панель відкривається кнопкою нижче та з налаштувань.",
     alreadyAdmin: "Ви вже адміністратор UniShare.",
     invalidCode: "Код не підійшов.",
     noAccount: "Спершу відкрийте UniShare у Telegram: до цього акаунта ще не прив'язано профіль.",
     rateLimited: "Забагато спроб. Спробуйте пізніше.",
-    openPanel: "🛠 Адмін-панель",
+    openPanel: "Адмін-панель",
     open: "Відкрити",
-    ban: "🚫 Забанити",
+    ban: "Забанити",
     reject: "Відхилити",
     newBug: "🐞 <b>Повідомлення про проблему</b>",
     newReport: "🚩 <b>Нова скарга</b>",
     from: "від",
     reason: "Причина",
     reportsTotal: "Усього скарг на користувача: {0}",
-    screenshot: "📎 Є знімок екрана",
-    banned: "🚫 <b>Забанено</b> · {0}",
-    suspended: "❄️ <b>Заморожено</b> · {0}",
-    resolved: "✅ <b>Скаргу закрито</b> · {0}",
-    rejected: "✖️ <b>Скаргу відхилено</b> · {0}",
+    screenshot: "Є знімок екрана",
+    banned: "<b>Забанено</b> · {0}",
+    suspended: "<b>Заморожено</b> · {0}",
+    resolved: "<b>Скаргу закрито</b> · {0}",
+    rejected: "<b>Скаргу відхилено</b> · {0}",
     noAccess: "Немає доступу: ви не адміністратор.",
     done: "Готово",
     failed: "Не вдалося. Відкрийте адмін-панель.",
@@ -565,33 +629,33 @@ const ADMIN_COPY: Record<Lang, AdminCopy> = {
     insecure: "Кнопки вимкнено: на сервері не задано TELEGRAM_WEBHOOK_SECRET. Відкрийте адмін-панель.",
     reasons: {
       "report.reason.spam": "Спам",
-      "report.reason.content": "Неприйнятний контент",
+      "report.reason.content": "Неприйнятні фото або текст",
       "report.reason.harassment": "Образи або цькування",
-      "report.reason.fake": "Підроблений профіль",
-      "report.reason.underage": "Неповнолітній користувач",
+      "report.reason.fake": "Фейк",
+      "report.reason.underage": "Молодше 16 років",
       "report.reason.other": "Інша причина",
     },
   },
   be: {
-    claimed: "✅ Гатова! Цяпер вы адміністратар UniShare. Адмін-панэль адкрываецца кнопкай ніжэй і ў наладах праграмы.",
+    claimed: "Гатова, правы адміністратара выдадзены. Панэль адкрываецца кнопкай ніжэй і з налад.",
     alreadyAdmin: "Вы ўжо адміністратар UniShare.",
     invalidCode: "Код не падышоў.",
     noAccount: "Спачатку адкрыйце UniShare у Telegram: да гэтага акаўнта яшчэ не прывязаны профіль.",
     rateLimited: "Занадта шмат спроб. Паспрабуйце пазней.",
-    openPanel: "🛠 Адмін-панэль",
+    openPanel: "Адмін-панэль",
     open: "Адкрыць",
-    ban: "🚫 Забаніць",
+    ban: "Забаніць",
     reject: "Адхіліць",
     newBug: "🐞 <b>Паведамленне пра праблему</b>",
     newReport: "🚩 <b>Новая скарга</b>",
     from: "ад",
     reason: "Прычына",
     reportsTotal: "Усяго скаргаў на карыстальніка: {0}",
-    screenshot: "📎 Ёсць здымак экрана",
-    banned: "🚫 <b>Забанены</b> · {0}",
-    suspended: "❄️ <b>Замарожаны</b> · {0}",
-    resolved: "✅ <b>Скарга закрыта</b> · {0}",
-    rejected: "✖️ <b>Скарга адхілена</b> · {0}",
+    screenshot: "Ёсць здымак экрана",
+    banned: "<b>Забанены</b> · {0}",
+    suspended: "<b>Замарожаны</b> · {0}",
+    resolved: "<b>Скарга закрыта</b> · {0}",
+    rejected: "<b>Скарга адхілена</b> · {0}",
     noAccess: "Няма доступу: вы не адміністратар.",
     done: "Гатова",
     failed: "Не атрымалася. Адкрыйце адмін-панэль.",
@@ -602,10 +666,10 @@ const ADMIN_COPY: Record<Lang, AdminCopy> = {
     insecure: "Кнопкі адключаныя: на серверы не зададзены TELEGRAM_WEBHOOK_SECRET. Адкрыйце адмін-панэль.",
     reasons: {
       "report.reason.spam": "Спам",
-      "report.reason.content": "Недапушчальны кантэнт",
+      "report.reason.content": "Непрымальныя фота або тэкст",
       "report.reason.harassment": "Абраза або цкаванне",
-      "report.reason.fake": "Падроблены профіль",
-      "report.reason.underage": "Непаўналетні карыстальнік",
+      "report.reason.fake": "Фэйк",
+      "report.reason.underage": "Маладзейшы за 16 гадоў",
       "report.reason.other": "Іншая прычына",
     },
   },

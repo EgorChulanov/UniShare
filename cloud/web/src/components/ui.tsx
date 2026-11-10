@@ -16,12 +16,11 @@ import {
   Rocket,
   Shield,
   Skull,
-  Star,
   Sword,
   Swords,
   Trophy,
   User,
-  WandSparkles,
+  Wand,
   X,
   Zap,
   type LucideProps,
@@ -41,10 +40,12 @@ import {
 } from "react";
 import { Button, Glass, Menu, SearchField, SegmentedControl, Switch, type ButtonProps, type GlassProps, type MenuEntry, type MenuProps } from "glisse";
 import { AVATAR_PRESET_PREFIX, PLATFORM_INFO, avatarPreset, isAvatarArtUrl, type AvatarPreset, type GameTag, type Platform } from "@unishare/shared";
+import { IconPC, IconPhone } from "./icons";
+import { TIER_GLYPHS } from "./TierBadge";
 import { mediaUrl } from "../lib/api";
 import { useApp } from "../app/store";
 import { platform } from "../platform/platform";
-import { useT } from "../i18n/i18n";
+import { t as translate, useT } from "../i18n/i18n";
 
 export function BrandBackground() {
   return <div className="brand-bg" aria-hidden />;
@@ -59,21 +60,14 @@ export function BrandIcon({ file, size = 18, color, style }: { file: string; siz
 export function PlatformGlyph({ platform: id, size = 16 }: { platform: Platform; size?: number }) {
   const info = PLATFORM_INFO[id];
   if (info.brand) return <BrandIcon file={info.brand} size={size} />;
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-      {id === "PC" ? (
-        <>
-          <rect x="3" y="4" width="18" height="12" rx="2" />
-          <path d="M8 20h8M12 16v4" />
-        </>
-      ) : (
-        <>
-          <rect x="7" y="2" width="10" height="20" rx="2.5" />
-          <path d="M11 18h2" />
-        </>
-      )}
-    </svg>
-  );
+  return id === "PC" ? <IconPC size={size} /> : <IconPhone size={size} />;
+}
+
+/** A platform as people call it: "ПК" and "Телефон" in Russian; stores and consoles keep their brand names. */
+export function platformName(id: Platform): string {
+  const key = `platform.name.${id}`;
+  const name = translate(key);
+  return name === key ? id : name;
 }
 
 /** Platform.color; the darkest brand colors are mixed with the text color so they stay readable in dark mode. */
@@ -95,7 +89,7 @@ export function gameInitials(name: string): string {
 
 export function PlatformBadge({ platform: id, size = 32 }: { platform: Platform; size?: number }) {
   return (
-    <span className="platform-badge" title={id} style={{ width: size, height: size }}>
+    <span className="platform-badge" title={platformName(id)} style={{ width: size, height: size }}>
       <PlatformGlyph platform={id} size={size * 0.52} />
     </span>
   );
@@ -104,7 +98,7 @@ export function PlatformBadge({ platform: id, size = 32 }: { platform: Platform;
 /** Solid brand square with a white glyph, as in the Search platform grid. */
 export function PlatformMark({ platform: id, size = 28 }: { platform: Platform; size?: number }) {
   return (
-    <span className="platform-mark" title={id} style={{ width: size, height: size, borderRadius: Math.round(size * 0.32), ["--brand" as string]: PLATFORM_INFO[id].color }}>
+    <span className="platform-mark" title={platformName(id)} style={{ width: size, height: size, borderRadius: Math.round(size * 0.32), ["--brand" as string]: PLATFORM_INFO[id].color }}>
       <PlatformGlyph platform={id} size={Math.round(size * 0.58)} />
     </span>
   );
@@ -135,27 +129,35 @@ export function ProviderIcon({ provider, size = 18 }: { provider: "telegram" | "
 
 export const PROVIDER_COLORS = { telegram: "#2AABEE", vk: "#0077FF" } as const;
 
-/** Two overlapping cards, CardStackTabIcon in TabBarView.swift. */
-/** Feed tab glyph from the store screenshots: a filled card in front of two stacked edges. */
-export function CardStackIcon({ size = 30 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 30 30" aria-hidden>
-      <rect x="7.5" y="3" width="15" height="2.6" rx="1.3" fill="currentColor" opacity="0.55" />
-      <rect x="5.5" y="6.8" width="19" height="2.8" rx="1.4" fill="currentColor" opacity="0.8" />
-      <rect x="3.5" y="11" width="23" height="16" rx="4" fill="currentColor" />
-    </svg>
-  );
-}
-
 // ── Avatar (AvatarView.swift) ──────────────────────────────────────────────
 
-/** An uploaded photo, game art (cropped towards the characters), or an original "preset:<id>" avatar. */
-export function Avatar({ url, size = 44, ring, online }: { url?: string | null; name?: string | null; size?: number; ring?: boolean; online?: boolean }) {
+/** Flat tints for the letter avatar: muted enough to sit on a card, dark enough for a white letter. */
+const LETTER_TINTS = ["#5b6abf", "#3f8f8b", "#b0624a", "#8a5fb5", "#4c86b8", "#5e9460", "#b5803a", "#b4567e"];
+
+/** The same nick always gets the same tint. */
+function letterTint(name: string): string {
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + char.codePointAt(0)!) | 0;
+  return LETTER_TINTS[Math.abs(hash) % LETTER_TINTS.length];
+}
+
+/** First letter or digit of a nick ("_pixel.fox" → "P"). */
+function nickInitial(name: string | null | undefined): string | null {
+  return name?.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? null;
+}
+
+/**
+ * An uploaded photo, game art (cropped towards the characters), or an original "preset:<id>" avatar.
+ * Without any of them: the first letter of the nick on a flat tint, so a list of new players does
+ * not look like a list of placeholders.
+ */
+export function Avatar({ url, name, size = 44, ring, online }: { url?: string | null; name?: string | null; size?: number; ring?: boolean; online?: boolean }) {
   const [failed, setFailed] = useState(false);
   const preset = avatarPreset(url);
-  // An unknown preset id (e.g. from a newer client) falls back to the placeholder.
+  // An unknown preset id (e.g. from a newer client) falls back to the letter.
   const src = url?.startsWith(AVATAR_PRESET_PREFIX) ? null : mediaUrl(url);
   useEffect(() => setFailed(false), [src]);
+  const initial = nickInitial(name);
   // The dot sits outside the clipped circle, on its rim (45°) for large avatars.
   const dotInset = Math.max(0, Math.round(size * 0.146 - 6));
   return (
@@ -165,6 +167,10 @@ export function Avatar({ url, size = 44, ring, online }: { url?: string | null; 
           <PresetAvatar preset={preset} size={size} />
         ) : src && !failed ? (
           <img src={src} alt="" loading="lazy" draggable={false} className={isAvatarArtUrl(url) ? "art" : undefined} onError={() => setFailed(true)} />
+        ) : initial ? (
+          <span className="avatar-letter" style={{ background: letterTint(name!), fontSize: Math.round(size * 0.44) }} aria-hidden>
+            {initial}
+          </span>
         ) : (
           <User size={size * 0.6} fill="currentColor" strokeWidth={0} />
         )}
@@ -223,10 +229,12 @@ const PRESET_GLYPHS: Record<string, Glyph> = {
   trophy: Trophy,
   headset: Headset,
   moon: Moon,
-  wand: WandSparkles,
+  wand: Wand,
   claw: ClawGlyph,
   dice: Dice5,
   visor: VisorGlyph,
+  // Invite tier avatars (shared/src/avatars.ts, `unlock`).
+  ...TIER_GLYPHS,
 };
 
 /** Gradient disc with a glossy highlight, a large faded echo of the emblem and the emblem itself. */
@@ -593,16 +601,6 @@ export function GlassSurface(props: GlassProps & { ref?: Ref<HTMLDivElement> }) 
 
 export function Spinner({ size = 22 }: { size?: number }) {
   return <span className="spinner" style={{ width: size, height: size }} role="status" />;
-}
-
-export function Stars({ value, size = 14 }: { value: number; size?: number }) {
-  return (
-    <span className="row" style={{ gap: 2 }}>
-      {[1, 2, 3, 4, 5].map((index) => (
-        <Star key={index} size={size} fill={index <= Math.round(value) ? "var(--yellow)" : "none"} color="var(--yellow)" />
-      ))}
-    </span>
-  );
 }
 
 export function CloseButton({ onClick }: { onClick(): void }) {

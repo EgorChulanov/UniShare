@@ -5,8 +5,10 @@
 import { Maximize2, Star } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { PLATFORM_INFO, type DiscoveryKind, type GameTag, type Platform } from "@unishare/shared";
+import type { InviteTierId } from "@unishare/shared";
+import { TierBadge } from "./TierBadge";
 import { useT } from "../i18n/i18n";
-import { Avatar, BrandIcon, GameCirclesRow, PlatformGlyph } from "./ui";
+import { Avatar, BrandIcon, GameCirclesRow, PlatformGlyph, platformName } from "./ui";
 
 /** Skills shown on the card; the rest are summed up in a "+N" chip so the card never cuts a row in half. */
 const MAX_SKILL_CHIPS = 8;
@@ -21,6 +23,8 @@ export interface CardFaceData {
   wantedGames: GameTag[];
   skills: string[];
   rating: number;
+  /** Invite tier badge next to the name (null when there is none or the owner hides it). */
+  inviteTier?: InviteTierId | null;
 }
 
 /** Platform shown on the card: the first one with games, else the first one. */
@@ -54,10 +58,13 @@ export function ProfileCardFace({
       <div className="content">
         <div className="row" style={{ gap: 14 }}>
           <span className="card-avatar">
-            <Avatar url={card.avatarUrl} size={64} />
+            <Avatar url={card.avatarUrl} name={card.username} size={64} />
           </span>
           <div className="grow" style={{ minWidth: 0 }}>
-            <div className="name ellipsis">{card.username}</div>
+            <div className="row" style={{ gap: 8, minWidth: 0 }}>
+              <div className="name ellipsis">{card.username}</div>
+              <TierBadge tier={card.inviteTier} size={24} onDark />
+            </div>
             {card.status && <div className="status clamp-2">{card.status}</div>}
           </div>
           {kind === "teammates" && card.rating > 0 && (
@@ -73,7 +80,7 @@ export function ProfileCardFace({
           <div style={{ marginBottom: 18 }}>
             <span className="platform-pill">
               {PLATFORM_INFO[featured].brand ? <BrandIcon file={PLATFORM_INFO[featured].brand!} size={15} /> : <PlatformGlyph platform={featured} size={15} />}
-              {featured}
+              {platformName(featured)}
             </span>
           </div>
         )}

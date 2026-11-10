@@ -2,6 +2,7 @@
 // community (VKWebAppAllowMessagesFromGroup) and VK API helpers.
 import { randomInt } from "node:crypto";
 import { config } from "../config";
+import { query } from "../db";
 
 const VK_API_VERSION = "5.199";
 
@@ -13,7 +14,9 @@ export async function vkApi<T>(method: string, params: Record<string, string | n
     signal: AbortSignal.timeout(8_000),
   });
   const payload = (await response.json()) as { response?: T; error?: { error_code: number; error_msg: string } };
-  if (payload.error) throw new Error(`VK ${method} failed: ${payload.error.error_code} ${payload.error.error_msg}`);
+  if (payload.error) {
+    throw Object.assign(new Error(`VK ${method} failed: ${payload.error.error_code} ${payload.error.error_msg}`), { vkCode: payload.error.error_code });
+  }
   return payload.response as T;
 }
 
@@ -43,6 +46,12 @@ export async function sendVkNotification(vkUserId: string, text: string, buttonT
       keyboard: JSON.stringify(keyboard),
     }, config.vk.groupToken!);
   } catch (error) {
+    // 901: the user has not allowed messages from the community (or took the permission back).
+    // The client's claim in POST /api/me/notifications is not proof, so VK's answer settles it.
+    if ((error as { vkCode?: number }).vkCode === 901) {
+      await query(`update user_identities set can_message = false where provider = 'vk' and provider_user_id = $1`, [vkUserId]).catch(() => undefined);
+      return;
+    }
     console.warn("vk notification failed:", (error as Error).message);
   }
 }

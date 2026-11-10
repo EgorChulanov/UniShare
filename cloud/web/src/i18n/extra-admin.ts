@@ -3,13 +3,13 @@ type Dict = Record<string, string>;
 
 export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
   ru: {
-    "settings.bug": "Сообщить о проблеме",
+    "settings.bug": "Сообщить о баге",
     "settings.admin": "Админ-панель",
     "settings.admin.hint": "Жалобы, баги, пользователи и состояние сервера.",
 
-    "bug.title": "Проблема",
+    "bug.title": "Сообщить о баге",
     "bug.send": "Отправить",
-    "bug.intro": "Опишите, что пошло не так и как это повторить. Каждое сообщение читает команда UniShare.",
+    "bug.intro": "Что сломалось и как это повторить? Читаем всё.",
     "bug.placeholder": "Например: после свайпа вправо лента зависает и не грузит новые анкеты",
     "bug.counter": "{0} / {1}",
     "bug.min": "Ещё хотя бы {0} симв.",
@@ -18,7 +18,7 @@ export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "bug.screenshot.remove": "Убрать скриншот",
     "bug.context": "Вместе с сообщением отправим: {0}",
     "bug.context.private": "Переписку, пароли и данные входа мы не отправляем.",
-    "bug.sent": "Спасибо! Сообщение отправлено",
+    "bug.sent": "Отправлено, спасибо",
 
     "admin.title": "Админ-панель",
     "admin.tab.overview": "Обзор",
@@ -206,7 +206,7 @@ export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "admin.action.bug_reopen": "Баг открыт заново",
     "admin.log.deleted": "удалённый аккаунт",
 
-    "error.invalid_text": "Опишите проблему: от 5 до 2000 символов",
+    "error.invalid_text": "Опиши проблему: от 5 до 2000 символов",
     "error.image_too_large": "Скриншот слишком большой (до 3 МБ)",
     "error.cannot_ban_self": "Себя заблокировать нельзя",
     "error.cannot_ban_admin": "Администратора нельзя заблокировать — сначала снимите права",
@@ -232,13 +232,13 @@ export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "error.bug_handled": "Сообщение уже обработали — показываем актуальное состояние",
   },
   en: {
-    "settings.bug": "Report a problem",
+    "settings.bug": "Report a bug",
     "settings.admin": "Admin panel",
     "settings.admin.hint": "Reports, bugs, users and server health.",
 
     "bug.title": "Report a bug",
     "bug.send": "Send",
-    "bug.intro": "Tell us what went wrong and how to make it happen again. The UniShare team reads every report.",
+    "bug.intro": "What broke and how can we reproduce it? We read everything.",
     "bug.placeholder": "For example: after a right swipe the feed freezes and stops loading profiles",
     "bug.counter": "{0} / {1}",
     "bug.min": "At least {0} more characters",
@@ -247,7 +247,7 @@ export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "bug.screenshot.remove": "Remove screenshot",
     "bug.context": "We will also send: {0}",
     "bug.context.private": "Chats, passwords and sign-in data are never sent.",
-    "bug.sent": "Thank you! Your report was sent",
+    "bug.sent": "Sent, thank you",
 
     "admin.title": "Admin panel",
     "admin.tab.overview": "Overview",
@@ -461,13 +461,13 @@ export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "error.bug_handled": "This report has already been handled — showing its current state",
   },
   uk: {
-    "settings.bug": "Повідомити про проблему",
+    "settings.bug": "Повідомити про баг",
     "settings.admin": "Адмін-панель",
     "settings.admin.hint": "Скарги, баги, користувачі та стан сервера.",
 
-    "bug.title": "Проблема",
+    "bug.title": "Повідомити про баг",
     "bug.send": "Надіслати",
-    "bug.intro": "Опишіть, що пішло не так і як це повторити. Кожне повідомлення читає команда UniShare.",
+    "bug.intro": "Що зламалося і як це повторити? Читаємо все.",
     "bug.placeholder": "Наприклад: після свайпу вправо стрічка зависає й не завантажує нові анкети",
     "bug.counter": "{0} / {1}",
     "bug.min": "Ще щонайменше {0} симв.",
@@ -476,7 +476,7 @@ export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "bug.screenshot.remove": "Прибрати знімок",
     "bug.context": "Разом із повідомленням надішлемо: {0}",
     "bug.context.private": "Листування, паролі та дані входу ми не надсилаємо.",
-    "bug.sent": "Дякуємо! Повідомлення надіслано",
+    "bug.sent": "Надіслано, дякуємо",
 
     "admin.title": "Адмін-панель",
     "admin.tab.overview": "Огляд",
@@ -664,7 +664,7 @@ export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "admin.action.bug_reopen": "Баг відкрито знову",
     "admin.log.deleted": "видалений акаунт",
 
-    "error.invalid_text": "Опишіть проблему: від 5 до 2000 символів",
+    "error.invalid_text": "Опиши проблему: від 5 до 2000 символів",
     "error.image_too_large": "Знімок завеликий (до 3 МБ)",
     "error.cannot_ban_self": "Себе заблокувати не можна",
     "error.cannot_ban_admin": "Адміністратора не можна заблокувати — спершу зніміть права",
@@ -690,13 +690,13 @@ export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "error.bug_handled": "Повідомлення вже опрацювали — показуємо актуальний стан",
   },
   be: {
-    "settings.bug": "Паведаміць пра праблему",
+    "settings.bug": "Паведаміць пра баг",
     "settings.admin": "Адмін-панэль",
     "settings.admin.hint": "Скаргі, багі, карыстальнікі і стан сервера.",
 
-    "bug.title": "Праблема",
+    "bug.title": "Паведаміць пра баг",
     "bug.send": "Адправіць",
-    "bug.intro": "Апішыце, што пайшло не так і як гэта паўтарыць. Кожнае паведамленне чытае каманда UniShare.",
+    "bug.intro": "Што зламалася і як гэта паўтарыць? Чытаем усё.",
     "bug.placeholder": "Напрыклад: пасля свайпу ўправа стужка завісае і не загружае новыя анкеты",
     "bug.counter": "{0} / {1}",
     "bug.min": "Яшчэ хаця б {0} сімв.",
@@ -705,7 +705,7 @@ export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "bug.screenshot.remove": "Прыбраць здымак",
     "bug.context": "Разам з паведамленнем адправім: {0}",
     "bug.context.private": "Перапіску, паролі і даныя ўваходу мы не адпраўляем.",
-    "bug.sent": "Дзякуй! Паведамленне адпраўлена",
+    "bug.sent": "Адпраўлена, дзякуй",
 
     "admin.title": "Адмін-панэль",
     "admin.tab.overview": "Агляд",
@@ -893,7 +893,7 @@ export const adminStrings: Record<"ru" | "en" | "uk" | "be", Dict> = {
     "admin.action.bug_reopen": "Баг адкрыты зноў",
     "admin.log.deleted": "выдалены акаўнт",
 
-    "error.invalid_text": "Апішыце праблему: ад 5 да 2000 сімвалаў",
+    "error.invalid_text": "Апішы праблему: ад 5 да 2000 сімвалаў",
     "error.image_too_large": "Здымак занадта вялікі (да 3 МБ)",
     "error.cannot_ban_self": "Сябе заблакаваць нельга",
     "error.cannot_ban_admin": "Адміністратара нельга заблакаваць — спачатку зніміце правы",

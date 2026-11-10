@@ -1,8 +1,9 @@
 // File storage for avatars and chat photos: local disk (single VM) or any
 // S3-compatible bucket (Yandex Object Storage, Selectel, VK Cloud, MinIO).
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, statfs, writeFile } from "node:fs/promises";
 import { dirname, join, normalize, resolve } from "node:path";
 import { config } from "../config";
+import { HttpError } from "./errors";
 
 export interface StoredObject {
   body: Buffer;
@@ -141,4 +142,38 @@ export function detectImage(body: Buffer): { extension: string; contentType: str
     return { extension: "webp", contentType: "image/webp" };
   }
   return null;
+}
+
+// ── Disk guard ──────────────────────────────────────────────────────────────
+
+let freeSpace: { checkedAt: number; bytes: number | null } | null = null;
+
+/** Free bytes on the uploads disk (local storage only; null when unknown). Cached for a few seconds. */
+export async function uploadsFreeBytes(now = Date.now()): Promise<number | null> {
+  if (config.storage.driver !== "local") return null;
+  if (freeSpace && now - freeSpace.checkedAt < 5_000) return freeSpace.bytes;
+  let bytes: number | null = null;
+  try {
+    const root = resolve(config.storage.localDir);
+    await mkdir(root, { recursive: true });
+    const stats = await statfs(root);
+    bytes = Number(stats.bavail) * Number(stats.bsize);
+  } catch {
+    bytes = null;
+  }
+  freeSpace = { checkedAt: now, bytes };
+  return bytes;
+}
+
+/**
+ * Refuses an upload while the disk is nearly full. The uploads share the VM disk with
+ * PostgreSQL: a full disk stops the database, so photos give way first.
+ */
+export async function assertUploadSpace(incomingBytes: number, minFreeMb = config.security.uploadsMinFreeMb): Promise<void> {
+  if (minFreeMb <= 0) return;
+  const free = await uploadsFreeBytes();
+  if (free === null) return;
+  if (free - incomingBytes < minFreeMb * 1024 * 1024) {
+    throw new HttpError(507, "Uploads are paused: the server is low on disk space", "storage_full");
+  }
 }

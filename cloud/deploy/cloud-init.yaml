@@ -2,6 +2,12 @@
 # Paste into "User data" when creating a Yandex Cloud VM (Ubuntu 24.04).
 # UniShare installs itself on first boot; fill in the values below first.
 # Progress: sudo tail -f /var/log/unishare-setup.log
+#
+# The values below (bot token, VK secure key) stay readable in the cloud console to
+# everyone who may view the VM, for as long as they are in its user data. After the
+# first boot they live in /opt/unishare/cloud/.env: open the VM in the console,
+# clear them from the "user-data" metadata key and save. Use your own domain in
+# UNISHARE_DOMAIN: an empty value falls back to a test name tied to the IP address.
 runcmd:
   - >-
     curl -fsSL https://raw.githubusercontent.com/EgorChulanov/UniShare/main/cloud/deploy/setup-vps.sh -o /root/setup-vps.sh &&

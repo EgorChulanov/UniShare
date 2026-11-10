@@ -87,10 +87,6 @@ body:has(.sheet) .profile-hero .lg-glass { -webkit-backdrop-filter: none; backdr
 
 /* ── Game picker (GamePicker: edit sheet and onboarding) ── */
 
-/* The platform tabs scroll sideways, which clips them top and bottom too: room for the selected
-   pill's shadow (0 4px 10px), the margins giving back what the old 2px / 8px padding took. */
-.game-tabs.gp-game-tabs { padding-top: 6px; padding-bottom: 14px; margin-top: -4px; margin-bottom: -6px; }
-
 /* A search field with a spinner over the right end of its text while a search runs. */
 .gp-search { position: relative; display: flex; }
 .gp-search[data-busy] .lg-input input { padding-right: 24px; }
@@ -122,10 +118,6 @@ body:has(.sheet) .profile-hero .lg-glass { -webkit-backdrop-filter: none; backdr
 /* Steam: the privacy link under the note and the selection's own button in the toolbar. */
 .lg-button.g-btn.small.gp-note-link { margin-top: 10px; }
 .steam-count .lg-button.g-btn.small { margin: -4px 0; }
-
-/* The games editor's place while the edit sheet slides in (EditProfileSheet: useSettled), about as
-   tall as the editor, below the fold either way. */
-.gp-picker-pending { min-height: 560px; }
 
 /* The Steam privacy note's link capsule wraps inside its column on 320px phones. */
 .lg-button.g-btn.small.gp-note-link { max-width: 100%; height: auto; min-height: 36px; padding-block: 8px; white-space: normal; text-align: start; }

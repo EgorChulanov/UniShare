@@ -24,11 +24,16 @@ import type {
   ProfileCard,
   ProfileUpdate,
   PublicConfig,
+  ReferralSummary,
   Review,
   SearchResults,
   Story,
   SwipeResult,
 } from "@unishare/shared";
+import { storiesForVk } from "@unishare/shared";
+
+import { platform } from "../platform/platform";
+import { forgetInviteRef, inviteRef } from "./invite";
 
 const TOKEN_KEY = "unishare.token";
 /** Optional separate API origin (native shells); empty = same origin. */
@@ -51,8 +56,10 @@ export function getToken(): string | null {
   return token;
 }
 
-export function setToken(value: string | null): void {
+/** `persist: false` keeps the session in memory only: Telegram and VK sign in again on every launch (VK round). */
+export function setToken(value: string | null, persist = true): void {
   token = value;
+  if (!persist) return;
   try {
     if (value) localStorage.setItem(TOKEN_KEY, value);
     else localStorage.removeItem(TOKEN_KEY);
@@ -104,16 +111,37 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bl
   return data as T;
 }
 
+// VK round. Inside the VK client nothing may lead to the versions of the app outside VK (rule
+// 4.1.8): the "one account everywhere" story and other stories that send people to Telegram are
+// left out, and a matched partner's "Message on Telegram" button is not offered there.
+const insideVk = platform.kind === "vk";
+function storiesForHost(stories: Story[]): Story[] {
+  return insideVk ? storiesForVk(stories) : stories;
+}
+function chatForHost(chat: ChatDetails): ChatDetails {
+  return insideVk && chat.contacts ? { ...chat, contacts: chat.contacts.filter((contact) => contact.provider !== "telegram") } : chat;
+}
+
+/** A stored invite code is used up by the sign-in it was sent with. */
+async function signedIn(response: Promise<AuthResponse>): Promise<AuthResponse> {
+  const result = await response;
+  forgetInviteRef();
+  return result;
+}
+
 export const api = {
   config: () => request<PublicConfig>("GET", "/api/config"),
 
+  // Every sign-in carries the invite code this launch arrived with, if any (`ref`, lib/invite.ts).
   authTelegram: (initData: string, linkToken?: string | null) =>
-    request<AuthResponse>("POST", "/api/auth/telegram", { initData, linkToken }),
+    signedIn(request<AuthResponse>("POST", "/api/auth/telegram", { initData, linkToken, ref: inviteRef() })),
   authTelegramWidget: (payload: Record<string, unknown>, linkToken?: string | null) =>
-    request<AuthResponse>("POST", "/api/auth/telegram-widget", { payload, linkToken }),
+    signedIn(request<AuthResponse>("POST", "/api/auth/telegram-widget", { payload, linkToken, ref: inviteRef() })),
   authVk: (launchParams: string, user?: unknown, linkToken?: string | null) =>
-    request<AuthResponse>("POST", "/api/auth/vk", { launchParams, user, linkToken }),
-  authDev: (name: string, linkToken?: string | null) => request<AuthResponse>("POST", "/api/auth/dev", { name, linkToken }),
+    signedIn(request<AuthResponse>("POST", "/api/auth/vk", { launchParams, user, linkToken, ref: inviteRef() })),
+  authDev: (name: string, linkToken?: string | null) =>
+    signedIn(request<AuthResponse>("POST", "/api/auth/dev", { name, linkToken, ref: inviteRef() })),
+  referrals: () => request<ReferralSummary>("GET", "/api/me/referrals"),
   logout: () => request<{ ok: true }>("POST", "/api/auth/logout"),
 
   me: () => request<MyProfile>("GET", "/api/me"),
@@ -126,6 +154,12 @@ export const api = {
   deleteAccount:() => request<{ ok: true }>("DELETE", "/api/me"),
   linkToken: () => request<LinkTokenResponse>("POST", "/api/me/link-token"),
   unlink: (provider: "telegram" | "vk") => request<MyProfile>("DELETE", `/api/me/identities/${provider}`),
+  // Security: a link token is applied only after the person confirms it (the dialog shows linkPreview first).
+  linkPreview: (linkToken: string) =>
+    request<import("@unishare/shared").LinkPreview>("GET", `/api/link/preview?token=${encodeURIComponent(linkToken)}`),
+  linkConfirm: (linkToken: string) => request<AuthResponse>("POST", "/api/link/confirm", { token: linkToken }),
+  /** Signs out every other device; `everywhere` also ends the current session. */
+  logoutAll: (everywhere = false) => request<{ ok: true; revoked: number }>("POST", "/api/auth/logout-all", { everywhere }),
   setNotifications: (provider: "telegram" | "vk", allowed: boolean) =>
     request<MyProfile>("POST", "/api/me/notifications", { provider, allowed }),
   prepareTelegramShare: () => request<{ preparedMessageId: string | null }>("POST", "/api/me/share/telegram"),
@@ -143,7 +177,7 @@ export const api = {
   declineRequest: (id: string) => request<{ ok: true }>("DELETE", `/api/requests/${id}`),
 
   chats: () => request<ChatSummary[]>("GET", "/api/chats"),
-  chat: (id: string) => request<ChatDetails>("GET", `/api/chats/${id}`),
+  chat: (id: string) => request<ChatDetails>("GET", `/api/chats/${id}`).then(chatForHost),
   messages: (id: string, before?: string) =>
     request<ChatMessage[]>("GET", `/api/chats/${id}/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   sendMessage: (chatId: string, message: { id: string; text?: string; imageUrl?: string }) =>
@@ -158,7 +192,7 @@ export const api = {
   review: (toUid: string, chatId: string, rating: number, text: string) =>
     request<{ ok: true }>("POST", "/api/reviews", { toUid, chatId, rating, text }),
 
-  stories: () => request<Story[]>("GET", "/api/stories"),
+  stories: () => request<Story[]>("GET", "/api/stories").then(storiesForHost),
   viewStory: (id: string) => request<{ ok: true }>("POST", `/api/stories/${id}/view`),
   searchGames: (query: string) => request<GameSearchResult[]>("GET", `/api/games/search?q=${encodeURIComponent(query)}`),
   popularGames: () => request<GameSearchResult[]>("GET", "/api/games/popular"),
@@ -186,6 +220,16 @@ export const api = {
   steamLibrary: () => request<import("@unishare/shared").SteamLibrary>("GET", "/api/steam/library"),
   steamResolve: (profile: string) => request<import("@unishare/shared").SteamLibrary>("POST", "/api/steam/resolve", { profile }),
   steamUnlink: () => request<MyProfile>("DELETE", "/api/steam"),
+
+  // Per-platform libraries
+  setPlatformAccount: (platform: string, handle: string) => request<MyProfile>("PUT", `/api/me/platform-accounts/${encodeURIComponent(platform)}`, { handle }),
+  removePlatformAccount: (platform: string) => request<MyProfile>("DELETE", `/api/me/platform-accounts/${encodeURIComponent(platform)}`),
+  platformPopular: (platform: string) => request<GameSearchResult[]>("GET", `/api/platforms/${encodeURIComponent(platform)}/popular`),
+  platformSearch: (platform: string, query: string) =>
+    request<GameSearchResult[]>("GET", `/api/platforms/${encodeURIComponent(platform)}/search?q=${encodeURIComponent(query)}`),
+  matchGames: (names: string[], platform?: string | null) =>
+    request<import("@unishare/shared").BulkMatchResponse>("POST", "/api/games/match", { names, platform: platform ?? undefined }),
+  xboxResolve: (gamertag: string) => request<import("@unishare/shared").XboxLibrary>("POST", "/api/libraries/xbox/resolve", { gamertag }),
 
   // Bug reports (everyone) and the admin panel (users.is_admin only).
   reportBug: (input: BugReportInput) => request<{ ok: true; id: string }>("POST", "/api/bugs", input),

@@ -1,6 +1,7 @@
 // Port of UniShare/Features/Chat/ChatsView.swift; on wide screens the list and
 // the open conversation sit side by side like the iPad split view.
-import { Check, MessageCircle, X } from "lucide-react";
+import { Camera, Check, X } from "lucide-react";
+import { IconChats, IconMatch } from "../components/icons";
 import { useEffect, useMemo, useState } from "react";
 import type { ChatSummary, DiscoveryKind, LikeRequestItem } from "@unishare/shared";
 import { collapseOnScroll, useApp } from "../app/store";
@@ -64,7 +65,7 @@ export function ChatsScreen() {
           <ChatView key={selected} chatId={selected} embedded onClose={() => setSelected(null)} />
         ) : (
           <div className="empty" style={{ margin: "auto", padding: 40 }}>
-            <MessageCircle size={46} strokeWidth={1.2} className="secondary" />
+            <IconChats size={44} strokeWidth={1.6} className="secondary" />
             <h3>{t("chat.select")}</h3>
             <p>{t("chat.select.subtitle")}</p>
           </div>
@@ -100,7 +101,7 @@ function ChatList({ onOpen, selected }: { onOpen(chatId: string): void; selected
 
       {chatsLoaded && chats.length === 0 && requests.length === 0 ? (
         <div className="empty">
-          <MessageCircle size={46} strokeWidth={1.2} className="secondary" />
+          <IconMatch size={44} strokeWidth={1.6} className="secondary" />
           <h3>{t("chats.empty")}</h3>
           <p>{t("chats.empty.subtitle")}</p>
         </div>
@@ -165,7 +166,7 @@ function RequestRow({ request, onOpen }: { request: LikeRequestItem; onOpen(chat
   return (
     <div className="row" style={{ gap: 13, padding: "11px 18px" }}>
       <button onClick={() => useApp.getState().push({ type: "profile", uid: request.from.uid, card: request.from })} aria-label={request.from.username}>
-        <Avatar url={request.from.avatarUrl} size={54} ring />
+        <Avatar url={request.from.avatarUrl} name={request.from.username} size={54} ring />
       </button>
       <div className="col grow" style={{ gap: 5, alignItems: "flex-start", minWidth: 0 }}>
         <span className="ellipsis" style={{ fontSize: 15, fontWeight: 600, maxWidth: "100%" }}>
@@ -185,11 +186,13 @@ function ChatRow({ chat, active, onOpen }: { chat: ChatSummary; active: boolean;
   const language = useI18n((state) => state.language);
   const typing = useApp((state) => Boolean(state.typing[chat.id]));
   const unread = chat.unread;
-  const preview = chat.lastMessage ? (chat.lastMessage === "📷" ? `📷 ${t("chat.photo")}` : chat.lastMessage) : t("chat.empty");
+  // The server marks a photo without a caption with a camera emoji; the row shows an icon instead.
+  const photo = chat.lastMessage === "📷";
+  const preview = chat.lastMessage || t("chat.empty");
 
   return (
     <button className={`list-row${active ? " active" : ""}`} onClick={() => onOpen(chat.id)}>
-      <Avatar url={chat.partner.avatarUrl} size={54} online={chat.partner.isOnline} />
+      <Avatar url={chat.partner.avatarUrl} name={chat.partner.username} size={54} online={chat.partner.isOnline} />
       <div className="col grow" style={{ gap: 5, minWidth: 0 }}>
         <div className="row" style={{ gap: 7, minWidth: 0 }}>
           <span className="ellipsis" style={{ fontSize: 16, fontWeight: unread > 0 ? 700 : 600 }}>
@@ -198,7 +201,15 @@ function ChatRow({ chat, active, onOpen }: { chat: ChatSummary; active: boolean;
           <TypeBadge kind={chat.kind} />
         </div>
         <span className="ellipsis" style={{ fontSize: 14, color: typing ? "var(--accent-text)" : unread > 0 ? "var(--text)" : "var(--text-2)" }}>
-          {typing ? t("chat.typing") : preview}
+          {typing ? (
+            t("chat.typing")
+          ) : photo ? (
+            <>
+              <Camera size={15} strokeWidth={2} className="inline-icon" /> {t("chat.photo")}
+            </>
+          ) : (
+            preview
+          )}
         </span>
       </div>
       <div className="col" style={{ alignItems: "flex-end", alignSelf: "stretch", gap: 7, paddingTop: 2, flexShrink: 0 }}>

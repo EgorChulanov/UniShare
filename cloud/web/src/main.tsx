@@ -10,6 +10,8 @@ import "./styles/glass-sheets.css";
 import "./styles/glass-profile.css";
 import "./styles/admin.css";
 import "./styles/steam.css";
+import "./styles/library.css";
+import "./styles/vk.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

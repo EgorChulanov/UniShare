@@ -1,0 +1,113 @@
+/* Per-platform libraries: platform cards in Edit Profile and onboarding, their sheets, and the
+   handle rows on profiles. */
+
+.lib-cards { display: flex; flex-direction: column; gap: 14px; }
+.lib-card {
+  position: relative; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 22px; overflow: hidden;
+  background: var(--card); box-shadow: inset 0 0 0 1px var(--material-stroke);
+}
+/* A wash of the platform's colour behind the header. */
+.lib-card::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 92px; pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand, var(--primary)) 16%, transparent), transparent);
+}
+.lib-card > * { position: relative; }
+.lib-head { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+.lib-name { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+.lib-sub { font-size: 13px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.lib-sub.full { color: var(--orange); }
+.lib-heart { width: 40px; height: 40px; border-radius: 13px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--accent-grad); }
+
+/* Handle field */
+.lib-handle {
+  display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 12px; border-radius: 16px; cursor: text;
+  background: var(--fill); box-shadow: inset 0 0 0 1px transparent; transition: box-shadow 0.2s, background 0.2s;
+}
+.lib-handle:focus-within { box-shadow: inset 0 0 0 1.5px var(--primary); }
+.lib-handle.invalid { box-shadow: inset 0 0 0 1.5px var(--red); }
+.lib-handle .ico { width: 30px; height: 30px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--accent-text); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.lib-handle .label { font-size: 12px; font-weight: 700; color: var(--text-2); }
+.lib-handle input { width: 100%; min-width: 0; border: 0; outline: 0; background: none; padding: 0; font-size: 16px; font-weight: 600; color: var(--text); }
+.lib-handle input::placeholder { color: var(--text-3); font-weight: 500; }
+.lib-saved { width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--green); }
+.lib-clear { position: relative; width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--card); background: var(--text-3); }
+.lib-clear::before { content: ""; position: absolute; inset: -11px; }
+.lib-note { margin: 0 4px; font-size: 12px; font-weight: 500; line-height: 1.35; color: var(--text-2); }
+.lib-note.bad { color: var(--red); font-weight: 600; }
+
+/* Picked games */
+.lib-strip { margin: 0 -14px; padding: 4px 14px 6px; }
+.lib-strip .picked-tile { width: 120px; height: 74px; border-radius: 14px; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.16); }
+.lib-strip .picked-tile .name { left: 8px; right: 8px; bottom: 7px; font-size: 11.5px; }
+
+/* Action rows */
+.lib-rows { display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: var(--fill); }
+.lib-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px; text-align: left; font-size: 15px; font-weight: 700; transition: background 0.15s; }
+.lib-row + .lib-row::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; height: 0.5px; background: var(--separator); }
+.lib-row:active { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.lib-row .ico { width: 30px; height: 30px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--text-2); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.lib-row .chev { flex-shrink: 0; color: var(--text-3); }
+.lib-row.accent { color: var(--accent-text); }
+.lib-row.accent .ico { color: #fff; background: var(--accent-grad); }
+.steam-import-row.xbox { background: linear-gradient(120deg, #0e6b0e, #17951a); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 6px 16px rgba(16, 124, 16, 0.25); }
+
+/* Sheets */
+.lib-sheet { display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 28px; }
+.lib-lead { display: flex; align-items: center; gap: 14px; padding: 4px 2px; }
+.lib-lead p { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.35; color: var(--text-2); }
+.lib-textarea {
+  width: 100%; min-height: 216px; padding: 14px 16px; border: 0; outline: 0; resize: none; border-radius: 18px; font-size: 16px; line-height: 1.5;
+  color: var(--text); background: var(--card); box-shadow: inset 0 0 0 1px var(--material-stroke); transition: box-shadow 0.2s;
+}
+.lib-textarea:focus { box-shadow: inset 0 0 0 1.5px var(--primary); }
+.lib-textarea::placeholder { color: var(--text-3); }
+.lib-paste-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; padding: 0 4px; font-size: 13px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.lib-paste-bar .full { color: var(--orange); }
+.lib-paste-bar button { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--accent-text); }
+
+.lib-review-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 2px 0; }
+.lib-review-head .title { font-size: 16px; font-weight: 800; }
+.lib-review-head .hint { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.lib-review-head .picker-counter { flex-shrink: 0; }
+.lib-review { display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; background: var(--card); box-shadow: inset 0 0 0 1px var(--material-stroke); }
+.lib-review-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 9px 12px; text-align: left; }
+.lib-review-row + .lib-review-row::before { content: ""; position: absolute; top: 0; left: 96px; right: 0; height: 0.5px; background: var(--separator); }
+.lib-review-row:not(.owned):active { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.lib-review-row .cover { position: relative; width: 72px; height: 42px; border-radius: 10px; overflow: hidden; flex-shrink: 0; background: var(--fill); }
+.lib-review-row .cover > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; font-size: 14px; }
+.lib-review-row .name { font-size: 15px; font-weight: 700; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.lib-review-row .note { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.lib-review-row > svg, .lib-review-row > .selected-dot { flex-shrink: 0; }
+.lib-review-row.owned { opacity: 0.55; cursor: default; }
+
+.lib-sources { display: flex; flex-direction: column; gap: 10px; }
+.lib-source { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 12px; border-radius: 18px; text-align: left; background: var(--card); box-shadow: inset 0 0 0 1px var(--material-stroke); transition: transform 0.15s; }
+.lib-source:active { transform: scale(0.98); }
+.lib-source .name { font-size: 16px; font-weight: 800; }
+.lib-source .meta { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.lib-source-covers { display: flex; flex-shrink: 0; }
+.lib-source-covers > span { position: relative; width: 34px; height: 34px; margin-left: -10px; border-radius: 10px; overflow: hidden; background: var(--fill); box-shadow: 0 0 0 2px var(--card); }
+.lib-source-covers > span > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; font-size: 11px; }
+
+.lib-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 20px 20px; border-radius: 22px; text-align: center; background: var(--card); box-shadow: inset 0 0 0 1px var(--material-stroke); }
+.lib-state .badge { width: 56px; height: 56px; border-radius: 18px; margin-bottom: 4px; display: flex; align-items: center; justify-content: center; color: var(--accent-text); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.lib-state h3 { margin: 0; font-size: 18px; font-weight: 800; }
+.lib-state p { margin: 0 0 6px; max-width: 360px; font-size: 14px; color: var(--text-2); }
+
+/* Handles on a profile */
+.lib-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.lib-chip { display: flex; align-items: stretch; min-width: 0; border-radius: 16px; overflow: hidden; background: var(--card); box-shadow: inset 0 0 0 1px var(--material-stroke); }
+.lib-chip .main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; min-height: 54px; padding: 8px 12px 8px 10px; text-align: left; }
+.lib-chip .main:active, .lib-chip .link:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.lib-chip .label { font-size: 12px; font-weight: 700; color: var(--text-2); }
+.lib-chip .value { font-size: 15px; font-weight: 700; }
+.lib-chip .copy { width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--accent-text); background: color-mix(in srgb, var(--primary) 13%, transparent); }
+.lib-chip .link { position: relative; width: 46px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--text-2); }
+.lib-chip .link::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 0.5px; background: var(--separator); }
+
+/* Engines without color-mix(): plain colors (rgb(92, 72, 223) is --primary). */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .lib-card::before { display: none; }
+  .lib-handle .ico, .lib-chip .copy, .lib-state .badge { background: rgba(92, 72, 223, 0.14); }
+  .lib-row .ico { background: var(--fill); }
+}

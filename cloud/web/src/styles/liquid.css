@@ -30,7 +30,7 @@
   --lg-fill: #5c48df;
   --lg-ring: rgb(92 72 223 / 0.6);
   /* Ours: the selected tab's tint (--tab-tint) and the white thumb's lift on a light track. */
-  --g-tab-tint: #007aff;
+  --g-tab-tint: #5c48df;
   --g-thumb-shadow: 0 2px 7px rgb(40 28 120 / 0.16), 0 0 0 0.5px rgb(0 0 0 / 0.04);
 }
 
@@ -56,7 +56,7 @@
   --lg-on: #6a55e8;
   --lg-fill: #6a55e8;
   --lg-ring: rgb(164 150 247 / 0.85);
-  --g-tab-tint: #4699ff;
+  --g-tab-tint: #a496f7;
   --g-thumb-shadow: none;
 }
 

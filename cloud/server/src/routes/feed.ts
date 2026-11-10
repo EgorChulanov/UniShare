@@ -1,14 +1,16 @@
 import type { FastifyInstance } from "fastify";
-import { isDiscoveryKind, type DiscoveryKind, type LikeRequestItem, type ProfileCard, type Review, type SwipeResult } from "@unishare/shared";
+import { INVITE_RULES, isDiscoveryKind, type DiscoveryKind, type LikeRequestItem, type ProfileCard, type Review, type SwipeResult } from "@unishare/shared";
 import { query, queryOne, transaction } from "../db";
 import { requireSession } from "../auth/session";
 import { badRequest, notFound } from "../lib/errors";
-import { assertRateLimit } from "../lib/moderation";
+import { actionLimits, assertRateLimit } from "../lib/moderation";
 import { USER_COLUMNS, toProfileCard, type UserRow } from "../lib/profiles";
 import { blockedPair } from "../lib/sql";
+import { canSeePlatformAccounts, loadPlatformAccounts } from "../lib/platform-accounts";
 import { publish } from "../realtime";
 import { notifyMatch, notifyRequest } from "../notify";
 import { chatSummary, getOrCreateChat } from "./chats";
+import { evaluateReferral } from "../referrals";
 
 function kindParam(value: unknown): DiscoveryKind {
   if (!isDiscoveryKind(value)) throw badRequest("kind must be 'teammates' or 'skills'");
@@ -23,6 +25,10 @@ export async function loadCard(uid: string): Promise<ProfileCard | null> {
 /**
  * Compatibility-ranked feed (port of get_feed_profiles): shared platforms,
  * games the candidate owns that I want (and vice versa), then activity.
+ *
+ * A boosted card (users.boost_until, the invite program) gets INVITE_RULES.boostScore points: as
+ * much as being online and less than one shared wanted game, so it only reorders cards of about
+ * equal fit. It is part of the ordering only: blocks, bans, past swipes and filters are in WHERE.
  */
 async function feedProfiles(me: string, kind: DiscoveryKind, limit: number, excludeIds: string[]): Promise<ProfileCard[]> {
   const rows = await query<UserRow>(
@@ -50,6 +56,7 @@ async function feedProfiles(me: string, kind: DiscoveryKind, limit: number, excl
         + cardinality(array(select unnest(u.wanted_games) intersect select unnest(m.games))) * 3
         + cardinality(array(select unnest(u.games) intersect select unnest(m.games)))
         + case when u.is_online then 2 else 0 end
+        + case when u.boost_until > now() then ${INVITE_RULES.boostScore} else 0 end
         + case when u.avatar_url is not null then 1 else 0 end) desc,
        u.updated_at desc
      limit $3`,
@@ -115,6 +122,8 @@ export async function feedRoutes(app: FastifyInstance): Promise<void> {
       return { matched: true, chatId, requested: false };
     });
 
+    // An invited player's first swipes are what confirms the invite.
+    await evaluateReferral(me).catch(() => false);
     if (outcome.matched && outcome.chatId) {
       await announceMatch(outcome.chatId, me, targetId);
     } else if (outcome.requested) {
@@ -153,7 +162,13 @@ export async function feedRoutes(app: FastifyInstance): Promise<void> {
       `select context from swipe_decisions where user_id = $1 and target_id = $2 and decision = 'like'`,
       [session.userId, uid],
     );
-    return { profile: toProfileCard(row), likedKinds: liked.map((item) => item.context) };
+    // Platform handles are contact details: the owner and the people matched with them see them.
+    const profile: ProfileCard = toProfileCard(row);
+    if (await canSeePlatformAccounts(session.userId, uid)) {
+      // Only handles of platforms the card lists.
+      profile.platformAccounts = (await loadPlatformAccounts(uid)).filter((account) => row.platforms.includes(account.platform));
+    }
+    return { profile, likedKinds: liked.map((item) => item.context) };
   });
 
   app.get<{ Params: { uid: string } }>("/api/users/:uid/reviews", async (request): Promise<Review[]> => {
@@ -191,6 +206,7 @@ export async function feedRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Params: { id: string } }>("/api/requests/:id/accept", async (request) => {
     const session = await requireSession(request);
     const me = session.userId;
+    actionLimits.accepts.assert(me);
     const result = await transaction(async (db) => {
       const like = (await db.query<{ from_uid: string; request_type: DiscoveryKind }>(
         `select from_uid, request_type from like_requests where id = $1 and to_uid = $2 for update`,

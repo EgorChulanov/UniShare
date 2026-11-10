@@ -1,9 +1,9 @@
 // Avatars picked in the app: original UniShare presets and game art.
 import type { FastifyInstance } from "fastify";
-import { sanitizePickedAvatar } from "@unishare/shared";
+import { avatarUnlocked, sanitizePickedAvatar } from "@unishare/shared";
 import { query, queryOne } from "../db";
 import { requireSession } from "../auth/session";
-import { badRequest, notFound } from "../lib/errors";
+import { HttpError, badRequest, notFound } from "../lib/errors";
 import { SlidingWindowLimit } from "../lib/ratelimit";
 import { storage } from "../lib/storage";
 
@@ -49,6 +49,9 @@ export async function avatarRoutes(app: FastifyInstance): Promise<void> {
     pickLimit.assert(session.userId);
     const avatarUrl = sanitizePickedAvatar(request.body?.avatarUrl);
     if (!avatarUrl) throw badRequest("Pick a UniShare avatar or game art", "invalid_avatar");
+    // Tier avatars open with the invite tier; the count comes from the database, not the client.
+    const owner = await queryOne<{ invites_confirmed: number }>(`select invites_confirmed from users where uid = $1`, [session.userId]);
+    if (!avatarUnlocked(avatarUrl, owner?.invites_confirmed ?? 0)) throw new HttpError(403, "This avatar is not unlocked yet", "avatar_locked");
 
     // The row lock makes the old value and the new one one step, so a parallel upload
     // cannot slip in between and leave its file behind.

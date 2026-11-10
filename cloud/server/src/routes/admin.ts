@@ -24,6 +24,7 @@ import {
   type BugState,
   type ReportState,
 } from "@unishare/shared";
+import { adminReferralStats, adminUserReferrals } from "../referrals";
 import { config } from "../config";
 import { query, queryOne } from "../db";
 import { requireSession } from "../auth/session";
@@ -279,7 +280,7 @@ async function listBackups(): Promise<AdminOverview["backups"]> {
 }
 
 async function overview(): Promise<AdminOverview> {
-  const [counts, tables, backups] = await Promise.all([
+  const [counts, tables, backups, referrals] = await Promise.all([
     queryOne<Record<string, number | string>>(
       `select
          (select count(*)::int from users) as users_total,
@@ -315,6 +316,7 @@ async function overview(): Promise<AdminOverview> {
        limit 8`,
     ),
     listBackups(),
+    adminReferralStats(),
   ]);
   const n = (key: string) => Number(counts?.[key] ?? 0);
   return {
@@ -346,6 +348,7 @@ async function overview(): Promise<AdminOverview> {
       maxConnections: n("db_max_connections"),
       tables: tables.map((row) => ({ name: row.name, totalBytes: row.total_bytes, totalPretty: row.total_pretty, rowEstimate: row.row_estimate })),
     },
+    referrals,
     backups,
     app: {
       uptimeSeconds: Math.round(process.uptime()),
@@ -383,7 +386,7 @@ async function userDetail(uid: string): Promise<AdminUserDetail> {
     [uid],
   );
   if (!row) throw notFound("User not found");
-  const [profile, identities, reports, actions] = await Promise.all([
+  const [profile, identities, reports, actions, referrals] = await Promise.all([
     // The public card (games, skills description...): what other users saw and may have reported.
     queryOne<UserRow>(`select ${USER_COLUMNS} from users u where u.uid = $1`, [uid]),
     query<{ provider: string; provider_user_id: string; username: string | null; display_name: string | null; created_at: string }>(
@@ -392,6 +395,7 @@ async function userDetail(uid: string): Promise<AdminUserDetail> {
     ),
     query<ReportRow>(`${REPORT_SELECT} where r.subject_id = $1 order by r.created_at desc limit 10`, [uid]),
     query<ActionRow>(`${ACTION_SELECT} where a.target_user_id = $1 order by a.created_at desc limit 10`, [uid]),
+    adminUserReferrals(uid),
   ]);
   return {
     ...toUserRow(row),
@@ -414,6 +418,7 @@ async function userDetail(uid: string): Promise<AdminUserDetail> {
       reportsBy: row.reports_by,
       bugs: row.bugs,
     },
+    referrals,
     recentReports: reports.map(toReport),
     recentActions: actions.map(toAction),
   };

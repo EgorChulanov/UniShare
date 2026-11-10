@@ -6,7 +6,9 @@ export type DeepLink =
   | { kind: "profile"; uid: string }
   | { kind: "chat"; chatId: string }
   | { kind: "link"; token: string }
-  | { kind: "screen"; screen: "feed" | "chats" | "profile" | "nearby" | "admin" };
+  | { kind: "screen"; screen: "feed" | "chats" | "profile" | "nearby" | "admin" | "invite" }
+  /** A personal invite: names the inviter at sign-in, opens nothing. */
+  | { kind: "invite"; code: string };
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const compactUuid = (uuid: string) => uuid.replace(/-/g, "");
@@ -24,6 +26,8 @@ export function encodeDeepLink(link: DeepLink): string {
       return `l_${link.token}`;
     case "screen":
       return `s_${link.screen}`;
+    case "invite":
+      return `r_${link.code}`;
   }
 }
 
@@ -36,8 +40,10 @@ export function decodeDeepLink(payload: string | null | undefined): DeepLink | n
   if (match) return { kind: "chat", chatId: expandUuid(match[1].toLowerCase()) };
   match = /^l_([A-Za-z0-9_-]{16,60})$/.exec(value);
   if (match) return { kind: "link", token: match[1] };
-  match = /^s_(feed|chats|profile|nearby|admin)$/.exec(value);
+  match = /^s_(feed|chats|profile|nearby|admin|invite)$/.exec(value);
   if (match) return { kind: "screen", screen: match[1] as "feed" };
+  match = /^r_([a-hjkmnp-z2-9]{8})$/i.exec(value);
+  if (match) return { kind: "invite", code: match[1].toLowerCase() };
   return null;
 }
 
@@ -54,6 +60,8 @@ export function parseAnyLink(input: string): DeepLink | null {
   }
   const profilePath = new RegExp(`/u/(${UUID})`, "i").exec(input);
   if (profilePath) return { kind: "profile", uid: profilePath[1].toLowerCase() };
+  const invite = /[?&]ref=([a-hjkmnp-z2-9]{8})(?![A-Za-z0-9])/i.exec(input);
+  if (invite) return { kind: "invite", code: invite[1].toLowerCase() };
   return null;
 }
 
@@ -70,5 +78,6 @@ export function webLink(publicUrl: string, link?: DeepLink): string {
   const base = publicUrl.replace(/\/$/, "");
   if (!link) return base;
   if (link.kind === "profile") return `${base}/u/${link.uid}`;
+  if (link.kind === "invite") return `${base}/?ref=${link.code}`;
   return `${base}/?startapp=${encodeDeepLink(link)}`;
 }

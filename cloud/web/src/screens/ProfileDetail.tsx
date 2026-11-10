@@ -2,14 +2,17 @@
 // Opened from search, chats or AirShare it also gets a Like / Message button.
 // Other people's profiles get Report / Block in the top-left menu, as in ChatView.
 import { AnimatePresence } from "framer-motion";
-import { Flag, Gamepad2, Heart, MessageCircle, Star, UserX } from "lucide-react";
+import { Flag, Star, UserX } from "lucide-react";
+import { IconChats, IconGames, IconLike } from "../components/icons";
 import { useEffect, useMemo, useState } from "react";
 import type { DiscoveryKind, GameTag, Platform, ProfileCard } from "@unishare/shared";
 import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { ActionSheet, Avatar, GlassButton, PlatformBadgeRow, PlatformMark, SearchInput, Sheet, Spinner, gameInitials } from "../components/ui";
+import { ActionSheet, Avatar, GlassButton, PlatformBadgeRow, PlatformMark, SearchInput, Sheet, Spinner, gameInitials, platformName } from "../components/ui";
+import { TierBadge } from "../components/TierBadge";
+import { HandleList } from "../components/PlatformLibrary";
 import { GuardedMenu } from "./ChatView";
 import { useFeed } from "./FeedScreen";
 
@@ -71,7 +74,7 @@ export function ProfileDetailSheet({ uid, card: initial, source }: { uid: string
       setLiked((current) => [...current, kind]);
       if (chatId) {
         platform.haptic("success");
-        useApp.getState().toast(`${t("feed.swipe.match")} · ${card.username}`, "success");
+        useApp.getState().toast(t("feed.match.toast", card.username), "success");
         await useApp.getState().loadChats();
         if (isOpen()) useApp.getState().replace({ type: "chat", chatId });
       } else {
@@ -131,7 +134,7 @@ export function ProfileDetailSheet({ uid, card: initial, source }: { uid: string
           <GlassButton
             variant="filled"
             className="gs-cta"
-            icon={<MessageCircle fill="currentColor" />}
+            icon={<IconChats filled />}
             onClick={() => useApp.getState().replace({ type: "chat", chatId: existingChat.id })}
           >
             {t("profile.write")}
@@ -140,7 +143,7 @@ export function ProfileDetailSheet({ uid, card: initial, source }: { uid: string
           <GlassButton
             variant="filled"
             className="gs-cta"
-            icon={busy ? <Spinner size={18} /> : <Heart fill="currentColor" />}
+            icon={busy ? <Spinner size={18} /> : <IconLike filled />}
             disabled={busy || liked.includes(kind)}
             onClick={() => void like()}
           >
@@ -162,11 +165,14 @@ export function ProfileDetailSheet({ uid, card: initial, source }: { uid: string
           <div className="container col gs-scrolls" style={{ gap: 20, padding: "4px 20px 20px" }}>
             <DetailHero card={card} />
 
+            {/* Sent only to the owner and their matches (GET /api/users/:uid). */}
+            <HandleList accounts={card.platformAccounts ?? []} hint={isOther ? undefined : t("lib.accounts.own")} />
+
             <SearchInput value={query} onChange={setQuery} placeholder={t("feed.search.placeholder")} enterKeyHint="search" />
 
             {card.platforms.map((id) => {
               const tags = filter(card.platformGames[id] ?? []);
-              return tags.length ? <GameList key={id} title={id} platform={id} tags={tags} /> : null;
+              return tags.length ? <GameList key={id} title={platformName(id)} platform={id} tags={tags} /> : null;
             })}
             {filter(card.wantedGames).length > 0 && <GameList title={t("profile.wanted")} tags={filter(card.wantedGames)} />}
 
@@ -223,11 +229,14 @@ function DetailHero({ card }: { card: ProfileCard }) {
       </span>
       <div className="row" style={{ position: "relative", gap: 16 }}>
         <span className="card-avatar">
-          <Avatar url={card.avatarUrl} size={80} online={card.isOnline} />
+          <Avatar url={card.avatarUrl} name={card.username} size={80} online={card.isOnline} />
         </span>
         <div className="col grow" style={{ gap: 4, minWidth: 0 }}>
-          <span className="ellipsis" style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.01em" }}>
-            {card.username}
+          <span className="row" style={{ gap: 8, minWidth: 0 }}>
+            <span className="ellipsis" style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.01em" }}>
+              {card.username}
+            </span>
+            <TierBadge tier={card.inviteTier} size={24} onDark />
           </span>
           {card.status && <span className="clamp-2" style={{ fontSize: 14, fontWeight: 600, color: "rgba(255,255,255,0.75)" }}>{card.status}</span>}
         </div>
@@ -238,7 +247,7 @@ function DetailHero({ card }: { card: ProfileCard }) {
           {card.rating > 0 ? `${card.rating.toFixed(1)} · ${card.reviewCount}` : t("profile.stats.no_reviews")}
         </span>
         <span aria-label={t("profile.stats.games", gameCount)}>
-          <Gamepad2 size={18} strokeWidth={2.2} />
+          <IconGames size={18} />
           {gameCount}
         </span>
         {card.platforms.length > 0 && (

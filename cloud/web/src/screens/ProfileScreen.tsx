@@ -1,13 +1,18 @@
 // Port of UniShare/Features/Profile/ProfileView.swift, laid out like the latest store
 // screenshot (docs/assets/store-mockups/iphone-1.jpg): the hero and one profile card.
 import { AnimatePresence, motion } from "framer-motion";
-import { BadgeCheck, Camera, Gamepad2, MonitorSmartphone, Pencil, Plus, RefreshCw, Settings, Sparkles, Star } from "lucide-react";
+import { BadgeCheck, Camera, ChevronRight, Pencil, Plus, RefreshCw, Settings, Star, Ticket } from "lucide-react";
+import { IconGames, IconInvite, IconPC, IconSkills } from "../components/icons";
 import { useMemo, useState } from "react";
 import { normalizeGameName, subscriptionService, type DiscoveryKind, type GameTag, type MyProfile, type Subscription } from "@unishare/shared";
 import { collapseOnScroll, useApp } from "../app/store";
 import { useI18n, useT } from "../i18n/i18n";
 import { Avatar, BrandIcon, GlassButton, GlassIconButton, PlatformBadgeRow } from "../components/ui";
 import { ProfileCardFace, type CardFaceData } from "../components/ProfileCardFace";
+import { HandleList } from "../components/PlatformLibrary";
+import { TierBadge } from "../components/TierBadge";
+import { invitesAvailable } from "../lib/invite";
+import { nextInviteTier } from "@unishare/shared";
 
 export function tagFor(profile: Pick<MyProfile, "gameMetadata">, name: string): GameTag {
   const known = profile.gameMetadata[normalizeGameName(name)];
@@ -15,6 +20,7 @@ export function tagFor(profile: Pick<MyProfile, "gameMetadata">, name: string): 
 }
 
 export function ProfileScreen() {
+  const t = useT();
   const profile = useApp((state) => state.profile);
   const onScroll = useMemo(() => collapseOnScroll(), []);
   if (!profile) return null;
@@ -25,6 +31,8 @@ export function ProfileScreen() {
       <div className="container">
         <div className="col" style={{ gap: 26, paddingTop: 24 }}>
           <ProfileCardPreview profile={profile} />
+          <InviteEntry profile={profile} />
+          <HandleList inset accounts={profile.platformAccounts ?? []} hint={t("lib.accounts.own")} />
           {profile.subscriptions.length > 0 && <SubscriptionsSection subscriptions={profile.subscriptions} />}
         </div>
       </div>
@@ -46,7 +54,7 @@ function ProfileHero({ profile }: { profile: MyProfile }) {
       <div className="hero-body">
         <div className="profile-avatar">
           <button onClick={pickAvatar} aria-label={t("profile.change.avatar")}>
-            <Avatar url={profile.avatarUrl} size={112} />
+            <Avatar url={profile.avatarUrl} name={profile.username} size={112} />
           </button>
           <GlassIconButton className="gp-camera gp-flat" data-theme="dark" size={36} variant="filled" icon={<Camera strokeWidth={2.4} />} onClick={pickAvatar} aria-label={t("profile.change.avatar")} />
         </div>
@@ -54,6 +62,7 @@ function ProfileHero({ profile }: { profile: MyProfile }) {
           <div className="row" style={{ gap: 7, minWidth: 0 }}>
             <h1 className="hero-name ellipsis">{profile.username}</h1>
             {profile.rating >= 4.5 && <BadgeCheck size={22} fill="#fff" color="var(--primary)" />}
+            {profile.invites.showBadge && <TierBadge tier={profile.invites.tier} size={24} onDark />}
           </div>
           {profile.status && <p className="hero-status clamp-2">{profile.status}</p>}
           <GlassButton small className="gp-hero-edit gp-frost" data-theme="dark" icon={<Pencil strokeWidth={2.6} />} onClick={edit}>
@@ -67,11 +76,11 @@ function ProfileHero({ profile }: { profile: MyProfile }) {
           {profile.rating > 0 ? `${profile.rating.toFixed(1)} · ${profile.reviewCount}` : t("profile.stats.no_reviews")}
         </span>
         <span aria-label={t("profile.stats.games", gameCount)}>
-          <Gamepad2 size={18} strokeWidth={2.2} />
+          <IconGames size={18} />
           {gameCount}
         </span>
         <span aria-label={t("profile.stats.platforms", profile.platforms.length)}>
-          <MonitorSmartphone size={17} strokeWidth={2.2} />
+          <IconPC size={17} />
           {profile.platforms.length}
         </span>
         {profile.platforms.length > 0 && (
@@ -102,6 +111,7 @@ function ProfileCardPreview({ profile }: { profile: MyProfile }) {
     wantedGames: profile.wantedGames.map((name) => tagFor(profile, name)),
     skills: profile.skills,
     rating: profile.rating,
+    inviteTier: profile.invites.showBadge ? profile.invites.tier : null,
   };
   const other: DiscoveryKind = kind === "teammates" ? "skills" : "teammates";
   const noSkills = kind === "skills" && !profile.hasSkillsProfile;
@@ -149,13 +159,40 @@ function ProfileCardPreview({ profile }: { profile: MyProfile }) {
   );
 }
 
+/** Invite program: a passive row under the card that opens the Invite sheet, with the progress to the next badge. */
+function InviteEntry({ profile }: { profile: MyProfile }) {
+  const t = useT();
+  const push = useApp((state) => state.push);
+  const config = useApp((state) => state.config);
+  if (!invitesAvailable(config)) return null;
+  const { confirmed } = profile.invites;
+  const next = nextInviteTier(confirmed);
+  return (
+    <button className="invite-entry glass" onClick={() => push({ type: "invite" })}>
+      <span className="emblem">
+        <IconInvite size={22} />
+      </span>
+      <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
+        <span className="t">{t("invite.entry")}</span>
+        <span className="s">
+          {confirmed === 0 ? t("invite.entry.none") : next ? t("invite.entry.next", next.left, t(`invite.tier.${next.tier}`)) : t("invite.entry.max")}
+        </span>
+        {confirmed > 0 && next && (
+          <progress className="invite-progress thin" value={confirmed} max={next.invites} aria-label={t("invite.progress.label", confirmed, next.invites)} />
+        )}
+      </span>
+      <ChevronRight size={18} className="secondary" style={{ opacity: 0.6 }} />
+    </button>
+  );
+}
+
 /** In place of an empty skills card: what the skills profile is for, and the way to create it. */
 function SkillsInvite() {
   const t = useT();
   return (
     <div className="skills-invite">
       <span className="emblem">
-        <Sparkles size={22} strokeWidth={2.2} />
+        <IconSkills size={22} />
       </span>
       <div className="col" style={{ gap: 4, minWidth: 0 }}>
         <span className="title">{t("profile.skills.create")}</span>
@@ -193,7 +230,7 @@ function SubscriptionsSection({ subscriptions }: { subscriptions: Subscription[]
           return (
             <div key={subscription.id} className="glass" style={{ margin: "0 16px", padding: "14px 16px", borderRadius: 20 }}>
               <div className="row" style={{ gap: 12 }}>
-                <span className="sub-icon">{service?.brand ? <BrandIcon file={service.brand} size={20} /> : <Sparkles size={18} />}</span>
+                <span className="sub-icon">{service?.brand ? <BrandIcon file={service.brand} size={20} /> : <Ticket size={18} />}</span>
                 <div className="grow col" style={{ gap: 2 }}>
                   <span style={{ fontSize: 16, fontWeight: 600 }}>{subscription.name}</span>
                   {subscription.planName && (

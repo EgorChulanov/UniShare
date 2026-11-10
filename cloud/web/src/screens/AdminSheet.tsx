@@ -14,8 +14,6 @@ import {
   Database,
   Flag,
   HardDriveDownload,
-  Heart,
-  MessageCircle,
   RefreshCw,
   RotateCcw,
   ScrollText,
@@ -24,12 +22,14 @@ import {
   ShieldCheck,
   ShieldOff,
   Snowflake,
+  Star,
   TriangleAlert,
   Undo2,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
+import { IconChats, IconLike } from "../components/icons";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SegmentedControl } from "glisse";
 import { create } from "zustand";
@@ -63,6 +63,7 @@ import {
   GlassIconButton,
   PROVIDER_COLORS,
   PlatformMark,
+  platformName,
   ProviderIcon,
   SearchInput,
   Segmented,
@@ -409,12 +410,10 @@ function BanForm({
 
 // ── Overview ────────────────────────────────────────────────────────────────
 
-function StatTile({ icon, color, value, label, sub }: { icon: ReactNode; color: string; value: string; label: string; sub?: string }) {
+function StatTile({ icon, value, label, sub }: { icon: ReactNode; value: string; label: string; sub?: string }) {
   return (
     <div className="admin-stat glass">
-      <span className="ico" style={{ background: color }}>
-        {icon}
-      </span>
+      <span className="ico">{icon}</span>
       <span className="value">{value}</span>
       <span className="label">{label}</span>
       {sub && <span className="sub">{sub}</span>}
@@ -473,19 +472,35 @@ function OverviewTab({ data, failed, onRetry, onOpen }: { data: AdminOverview | 
       )}
 
       <div className="admin-stats">
-        <StatTile icon={<Users size={18} />} color="#5c48df" value={f.n(users.total)} label={t("admin.stat.users")} sub={t("admin.stat.users.sub", f.n(users.onboarded))} />
-        <StatTile icon={<Activity size={18} />} color="#28b14c" value={f.n(users.online)} label={t("admin.stat.online")} sub={t("admin.stat.online.sub", f.n(users.active24h))} />
-        <StatTile icon={<UserPlus size={18} />} color="#0a7cff" value={f.n(users.new7d)} label={t("admin.stat.new")} sub={t("admin.stat.new.sub", f.n(users.new24h))} />
-        <StatTile icon={<MessageCircle size={18} />} color="#7f6ef0" value={f.n(activity.messages24h)} label={t("admin.stat.messages")} sub={t("admin.stat.messages.sub", f.n(activity.chats))} />
-        <StatTile icon={<Heart size={18} />} color="#e8365d" value={f.n(activity.likes24h)} label={t("admin.stat.likes")} sub={t("admin.stat.likes.sub", f.n(activity.requests24h))} />
+        <StatTile icon={<Users size={18} />} value={f.n(users.total)} label={t("admin.stat.users")} sub={t("admin.stat.users.sub", f.n(users.onboarded))} />
+        <StatTile icon={<Activity size={18} />} value={f.n(users.online)} label={t("admin.stat.online")} sub={t("admin.stat.online.sub", f.n(users.active24h))} />
+        <StatTile icon={<UserPlus size={18} />} value={f.n(users.new7d)} label={t("admin.stat.new")} sub={t("admin.stat.new.sub", f.n(users.new24h))} />
+        <StatTile icon={<IconChats size={18} />} value={f.n(activity.messages24h)} label={t("admin.stat.messages")} sub={t("admin.stat.messages.sub", f.n(activity.chats))} />
+        <StatTile icon={<IconLike size={18} />} value={f.n(activity.likes24h)} label={t("admin.stat.likes")} sub={t("admin.stat.likes.sub", f.n(activity.requests24h))} />
         <StatTile
           icon={<ShieldBan size={18} />}
-          color="#e07800"
           value={f.n(users.banned + users.suspended)}
           label={t("admin.stat.restricted")}
           sub={t("admin.stat.restricted.sub", f.n(users.banned), f.n(users.suspended))}
         />
       </div>
+
+      {data.referrals && (
+        <>
+          <div className="group-title admin-group-title">
+            <UserPlus size={16} /> {t("admin.referrals.title")}
+          </div>
+          <div className="group">
+            <KeyValue label={t("admin.referrals.confirmed")} value={f.n(data.referrals.confirmed)} />
+            <KeyValue label={t("admin.referrals.pending")} value={f.n(data.referrals.pending)} />
+            <KeyValue label={t("admin.referrals.revoked")} value={f.n(data.referrals.revoked)} />
+            <KeyValue label={t("admin.referrals.confirmed24h")} value={f.n(data.referrals.confirmed24h)} />
+            <KeyValue label={t("admin.referrals.invited7d")} value={`${f.n(data.referrals.invited7d)} / ${f.n(users.new7d)}`} />
+            <KeyValue label={t("admin.referrals.inviters")} value={f.n(data.referrals.inviters)} />
+            <KeyValue label={t("admin.referrals.boosted")} value={f.n(data.referrals.boostedNow)} />
+          </div>
+        </>
+      )}
 
       <div className="group-title admin-group-title">
         <Database size={16} /> {t("admin.db.title")}
@@ -599,7 +614,7 @@ function ReportCard({ report, onClick }: { report: AdminReport; onClick(): void 
   return (
     <button className="admin-card glass" onClick={onClick}>
       <div className="head">
-        <Avatar url={report.subject?.avatarUrl} size={42} />
+        <Avatar url={report.subject?.avatarUrl} name={report.subject?.username} size={42} />
         <div className="grow col" style={{ gap: 3, minWidth: 0 }}>
           <div className="row admin-name-row">
             <span className="title ellipsis">{userName(report.subject, t)}</span>
@@ -639,7 +654,7 @@ function PersonRow({ label, user, onOpen }: { label: string; user: AdminUserRef 
   const t = useT();
   return (
     <button className="group-row admin-person" disabled={!user} onClick={() => user && onOpen(user.uid)}>
-      <Avatar url={user?.avatarUrl} size={36} />
+      <Avatar url={user?.avatarUrl} name={user?.username} size={36} />
       <span className="grow col" style={{ minWidth: 0 }}>
         <span className="caption">{label}</span>
         <span className="row admin-name-row">
@@ -704,7 +719,7 @@ function ReportDetail({ initial }: { initial: AdminReport }) {
   return (
     <div className="admin-pane">
       <div className="admin-hero">
-        <Avatar url={subject?.avatarUrl} size={76} />
+        <Avatar url={subject?.avatarUrl} name={subject?.username} size={76} />
         <div className="name">{userName(subject, t)}</div>
         <div className="row admin-badges">
           <Badge tone={REPORT_TONES[report.state]}>{t(`admin.report.state.${report.state}`)}</Badge>
@@ -795,7 +810,7 @@ function BugCard({ bug, onClick }: { bug: AdminBug; onClick(): void }) {
   return (
     <button className="admin-card glass" onClick={onClick}>
       <div className="head">
-        <Avatar url={bug.user?.avatarUrl} size={36} />
+        <Avatar url={bug.user?.avatarUrl} name={bug.user?.username} size={36} />
         <div className="grow col" style={{ gap: 2, minWidth: 0 }}>
           <span className="title ellipsis">{bug.user ? userName(bug.user, t) : t("admin.bug.author.deleted")}</span>
           <span className="meta ellipsis">
@@ -961,7 +976,7 @@ function UserRowItem({ user, onClick }: { user: AdminUserRow; onClick(): void })
   const f = useFormat();
   return (
     <button className="group-row admin-user-row" onClick={onClick}>
-      <Avatar url={user.avatarUrl} size={42} online={user.isOnline} />
+      <Avatar url={user.avatarUrl} name={user.username} size={42} online={user.isOnline} />
       <span className="grow col" style={{ gap: 3, minWidth: 0 }}>
         <span className="row admin-name-row">
           <span className="ellipsis" style={{ fontWeight: 700 }}>
@@ -1046,7 +1061,7 @@ function ProfileContent({ card }: { card: ProfileCard }) {
           <div key={id} className="group-row admin-profile-row">
             <PlatformMark platform={id} size={30} />
             <span className="grow col" style={{ minWidth: 0, gap: 2 }}>
-              <span className="k">{id}</span>
+              <span className="k">{platformName(id)}</span>
               <span className="v">{games.length ? names(games) : t("admin.card.noGames")}</span>
             </span>
           </div>
@@ -1078,7 +1093,16 @@ function ProfileContent({ card }: { card: ProfileCard }) {
             wrap
           />
         )}
-        {card.reviewCount > 0 && <KeyValue label={t("admin.card.rating")} value={`★ ${card.rating.toFixed(1)} · ${card.reviewCount}`} />}
+        {card.reviewCount > 0 && (
+          <KeyValue
+            label={t("admin.card.rating")}
+            value={
+              <>
+                <Star size={14} fill="currentColor" strokeWidth={0} className="inline-icon" /> {card.rating.toFixed(1)} · {card.reviewCount}
+              </>
+            }
+          />
+        )}
       </div>
     </>
   );
@@ -1141,7 +1165,7 @@ function UserDetail({ uid }: { uid: string }) {
   return (
     <div className="admin-pane">
       <div className="admin-hero">
-        <Avatar url={user.avatarUrl} size={88} online={user.isOnline} />
+        <Avatar url={user.avatarUrl} name={user.username} size={88} online={user.isOnline} />
         <div className="name">{name}</div>
         <div className="row admin-badges">
           <AccountBadges user={user} />
@@ -1168,6 +1192,28 @@ function UserDetail({ uid }: { uid: string }) {
           </div>
         ))}
       </div>
+
+      {user.referrals && (user.referrals.code || user.referrals.invitedBy) && (
+        <>
+          <div className="group-title">{t("admin.referrals.title")}</div>
+          <div className="group">
+            {user.referrals.code && <KeyValue label={t("admin.referrals.code")} value={<span className="mono">{user.referrals.code}</span>} />}
+            <KeyValue
+              label={t("admin.referrals.confirmed")}
+              value={`${f.n(user.referrals.confirmed)} · ${t("admin.referrals.pending").toLowerCase()} ${f.n(user.referrals.pending)} · ${t("admin.referrals.revoked").toLowerCase()} ${f.n(user.referrals.revoked)}`}
+            />
+            <KeyValue label={t("admin.referrals.tier")} value={user.referrals.tier ? t(`invite.tier.${user.referrals.tier}`) : t("admin.referrals.none")} />
+            {user.referrals.boostUntil && <KeyValue label={t("admin.referrals.boost")} value={new Date(user.referrals.boostUntil).toLocaleDateString()} />}
+            {user.referrals.frozen && <KeyValue label={t("admin.referrals.frozen")} value={t("admin.referrals.yes")} />}
+            {user.referrals.invitedBy && (
+              <KeyValue
+                label={t("admin.referrals.invitedBy")}
+                value={`${user.referrals.invitedBy.username ?? user.referrals.invitedBy.uid.slice(0, 8)} · ${user.referrals.invitedBy.state}`}
+              />
+            )}
+          </div>
+        </>
+      )}
 
       <AnimatePresence initial={false}>
         {banForm && (

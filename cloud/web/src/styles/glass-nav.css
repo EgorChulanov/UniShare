@@ -77,6 +77,13 @@
 .g-tabbar .lg-tab-copy .lg-tab-label { display: none; }
 
 .tab-glyph { position: relative; display: flex; align-items: center; justify-content: center; }
+/* Outline at rest, solid where the tab is drawn selected: glisse's tinted copy and its lens, and the
+   collapsed circle while it stands for the current tab (App.tsx renders both drawings). */
+.tab-glyph .tab-solid { display: none; }
+.g-tabbar :is(.lg-tab-tint, .lg-tab-lensed) .tab-solid,
+.g-tab-mini[data-tint] .tab-solid { display: block; }
+.g-tabbar :is(.lg-tab-tint, .lg-tab-lensed) .tab-line,
+.g-tab-mini[data-tint] .tab-line { display: none; }
 /* In the collapsed circle the badge rides on the glyph. */
 .tab-glyph > .badge { position: absolute; top: -7px; left: calc(50% + 8px); }
 /* On the bar it lies above every layer, where the old one was, top right of the chats glyph: in the

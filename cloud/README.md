@@ -46,9 +46,16 @@ cloud/
 - Message notifications are throttled and skipped while the recipient is online.
 - **VK** notifications go out through community messages, after `VKWebAppAllowMessagesFromGroup`.
 
+### Invites
+- **«Зови своих»:** a personal link (`/invite` in the bot, "Invite friends" in My Profile and Settings). An invite counts when the friend finishes the profile and makes five swipes or comes back the next day.
+- **Rewards:** 3 days of feed boost per friend (a small, bounded ranking bonus) and badges with matching avatars at 1, 3, 5, 10 and 25 friends. No money and no random prizes; banning the invited account takes the invite back.
+- **VK:** hidden inside the VK Mini App unless `REFERRALS_VK=true`. Details in [docs/API.md](docs/API.md), "Invite program".
+
 ### Games, avatars and Steam
 - **Game search** understands Russian names, slang and abbreviations ("гта 6", "кс 2", "ведьмак"; `shared/src/aliases.ts`) and shows one card per game.
-- **Steam import:** a player signs in through Steam (or pastes a profile link) and picks games from their library. Needs `STEAM_API_KEY`. PlayStation, Xbox, Nintendo and Epic have no public library API.
+- **Steam import:** a player signs in through Steam (or pastes a profile link) and picks games from their library. Needs `STEAM_API_KEY`.
+- **Games per platform:** each platform has its own card with the account handle (PSN ID, gamertag, Nintendo friend code, Epic name, Steam profile; shown only to matches), its own game list, a picker with that platform's popular games and search, a pasted list of titles, and a copy from another platform.
+- **Xbox import:** games by gamertag through OpenXBL when `OPENXBL_API_KEY` is set. PlayStation, Nintendo and Epic have no library API for third parties, so nothing asks for their passwords or tokens.
 - **Avatars:** art from the player's own games, an original UniShare set, or an uploaded photo.
 
 ### Moderation and admin panel
@@ -118,9 +125,20 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/EgorChulanov/UniSha
 | `TELEGRAM_WEBHOOK_SECRET` | Random string checked on every webhook call. Without it the Ban / Reject buttons in admin notifications are off |
 | `ADMIN_CLAIM_CODE` | Long random code; send `/admin <code>` to the bot once to become admin (each value works once) |
 | `STEAM_API_KEY` | Steam Web API key (https://steamcommunity.com/dev/apikey, domain = `PUBLIC_URL` host). Turns on "Import from Steam" |
+| `OPENXBL_API_KEY` | OpenXBL key (https://xbl.io; use a dedicated Microsoft account). Turns on "Import by gamertag" in the Xbox card |
+| `REFERRALS_VK` | `true` shows the invite program inside the VK Mini App and counts friends who join there (default off; check VK's rules on incentivised invites first) |
 | `BACKUPS_DIR` | Folder with the nightly `*.sql.gz` dumps shown in the admin panel (compose mounts it at `/data/backups`) |
+| `VK_CALLBACK_SECRET` | Secret key of the VK community's Callback API. Without it `/vk/callback` refuses message permission events |
+| `SESSION_MAX_DAYS`, `VK_LAUNCH_MAX_AGE` | Absolute session lifetime (180 days) and how long a signed VK launch string is accepted (86400 seconds) |
+| `CSP_MODE` | Content-Security-Policy rollout: `report` (default: framing rule enforced, the rest reported), `enforce`, `off`. See [docs/SECURITY.md](docs/SECURITY.md) |
+| `CSP_FRAME_ANCESTORS`, `CSP_IMG_SRC` | Extra origins that may embed the app, and extra image hosts for the policy |
+| `UPLOADS_MIN_FREE_MB` | Uploads stop when the disk has less free space than this (default 500) |
+| `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_PASSPHRASE`, `BACKUP_KEEP_DAYS` | Off-VM copy of the nightly backups to a private bucket, encrypted with the passphrase (`deploy/backup.sh`) |
+| `APP_MEMORY_LIMIT` | Memory limit of the app container in compose (default `1536m`) |
 
-Any of these can also be set without shell access as `KEY=value` lines in the Yandex Cloud VM metadata attribute `unishare-env`; the server reads it at startup.
+Security notes, the owner's checklist and how to restore a backup: [docs/SECURITY.md](docs/SECURITY.md).
+
+Most of these can also be set without shell access as `KEY=value` lines in the Yandex Cloud VM metadata attribute `unishare-env`; the server reads it at startup. The switches that decide how far everything else is trusted (`NODE_ENV`, `DEV_AUTH`, `SESSION_SECRET`, `DATABASE_URL`, `PORT` and the like) are read only from `.env` on the server.
 
 ## Future native apps
 

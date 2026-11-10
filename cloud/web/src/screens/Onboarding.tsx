@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { AtSign, Camera, ChevronLeft, Circle, Plus, Sparkles, X } from "lucide-react";
+import { AtSign, Camera, ChevronLeft, Circle, ImagePlus, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   AVATAR_PRESETS,
@@ -18,9 +18,12 @@ import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { errorMessage, useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { Avatar, BrandIcon, GlassButton, GlassIconButton, PlatformBadge, PresetAvatar, SelectedDot, Spinner, platformColor } from "../components/ui";
-import { GamePicker, GamePlatformTabs } from "../components/GamePicker";
+import { Avatar, BrandIcon, GlassButton, GlassIconButton, PlatformBadge, PresetAvatar, SelectedDot, Spinner, platformName } from "../components/ui";
+import { PlatformLibrary, commitHandles, handlesFromProfile, type LibraryList, type LibraryView } from "../components/PlatformLibrary";
 import { AvatarPickerSheet, type AvatarChoice } from "./AvatarPickerSheet";
+import { useEditDraft } from "./EditProfileSheet";
+import { LibrarySheet } from "./LibrarySheets";
+import { SteamImportSheet } from "./SteamImportSheet";
 
 /** One-tap picks on the avatar step; the picker has the rest. */
 const QUICK_PRESETS = AVATAR_PRESETS.slice(0, 5);
@@ -54,8 +57,13 @@ export function Onboarding() {
   const [avatarFile, setAvatarFile] = useState<Blob | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [platforms, setPlatforms] = useState<Platform[]>(profile.platforms);
-  const [activePlatform, setActivePlatform] = useState<Platform | null>(profile.platforms[0] ?? null);
-  const [games, setGames] = useState<Partial<Record<Platform, GameTag[]>>>({});
+  // The platform cards and their sheets work on the edit draft: games and handles are kept there.
+  useState(() => {
+    useEditDraft.setState({ platforms: PLATFORMS.filter((id) => profile.platforms.includes(id)), games: {}, wanted: [], handles: handlesFromProfile(profile.platformAccounts) });
+    return null;
+  });
+  const steamImport = useApp((state) => Boolean(state.config?.steamImport));
+  const [librarySheet, setLibrarySheet] = useState<{ view: LibraryView; list: LibraryList } | "steam" | null>(null);
   const [skills, setSkills] = useState<string[]>(profile.skills);
   const [skillInput, setSkillInput] = useState("");
   const [subscriptions, setSubscriptions] = useState<string[]>(profile.subscriptions.map((sub) => sub.name));
@@ -79,8 +87,8 @@ export function Onboarding() {
   }, [avatarFile]);
 
   useEffect(() => {
-    if (!activePlatform || !platforms.includes(activePlatform)) setActivePlatform(platforms[0] ?? null);
-  }, [platforms, activePlatform]);
+    useEditDraft.setState({ platforms: PLATFORMS.filter((id) => platforms.includes(id)) });
+  }, [platforms]);
 
   const canContinue = useMemo(() => {
     if (step === "username") return Boolean(sanitizeUsername(username));
@@ -102,6 +110,8 @@ export function Onboarding() {
       if (!available) return setUsernameError(t("error.username_taken"));
       setUsernameError(null);
     }
+    // A handle that is still being typed is saved before moving on; a bad one says why.
+    if (step === "games" && !(await commitHandles(platforms))) return;
     if (isLast) return void finish();
     go(1);
   };
@@ -119,6 +129,7 @@ export function Onboarding() {
       }
       const platformGames: Partial<Record<Platform, string[]>> = {};
       const gameMetadata: Record<string, GameTag> = {};
+      const games = useEditDraft.getState().games;
       for (const selected of platforms) {
         const tags = games[selected] ?? [];
         if (tags.length) platformGames[selected] = tags.map((tag) => tag.name);
@@ -149,16 +160,6 @@ export function Onboarding() {
     }
   };
 
-  const toggleGame = (tag: GameTag) => {
-    if (!activePlatform) return;
-    setGames((current) => {
-      const list = current[activePlatform] ?? [];
-      const key = normalizeGameName(tag.name);
-      const exists = list.some((game) => normalizeGameName(game.name) === key);
-      return { ...current, [activePlatform]: exists ? list.filter((game) => normalizeGameName(game.name) !== key) : [...list, tag] };
-    });
-  };
-
   const chooseAvatar = (choice: AvatarChoice) => {
     if (choice.kind === "file") return setAvatarFile(choice.blob);
     setAvatarFile(null);
@@ -173,8 +174,6 @@ export function Onboarding() {
     setSkills([...skills, value]);
     setSkillInput("");
   };
-
-  const platformTabs = PLATFORMS.filter((id) => platforms.includes(id));
 
   return (
     <div className="onboarding">
@@ -231,7 +230,7 @@ export function Onboarding() {
                 <span className="gp-pic">
                   <button className="onboarding-avatar" onClick={() => setAvatarPicker(true)} aria-label={t("avatar.choose")}>
                     <span className="gradient-border" style={{ borderRadius: "50%", padding: 3, display: "flex" }}>
-                      <Avatar url={avatarPreview ?? avatarUrl} size={140} />
+                      <Avatar url={avatarPreview ?? avatarUrl} name={username} size={140} />
                     </span>
                   </button>
                   {/* The photo's own button already says this: the badge only adds a bigger target to tap. */}
@@ -268,7 +267,7 @@ export function Onboarding() {
                     );
                   })}
                 </div>
-                <GlassButton accent className="gp-choose gp-flat" icon={<Sparkles />} onClick={() => setAvatarPicker(true)}>
+                <GlassButton accent className="gp-choose gp-flat" icon={<ImagePlus />} onClick={() => setAvatarPicker(true)}>
                   {t("avatar.choose")}
                 </GlassButton>
                 {platformPhoto && (avatarFile || avatarUrl !== platformPhoto) && (
@@ -307,7 +306,7 @@ export function Onboarding() {
                     >
                       <PlatformBadge platform={id} size={32} />
                       <span className="grow ellipsis" style={{ fontSize: 15, fontWeight: 500 }}>
-                        {id}
+                        {platformName(id)}
                       </span>
                       {selected ? <SelectedDot size={22} /> : <Circle size={22} strokeWidth={1.6} className="secondary" />}
                     </button>
@@ -316,15 +315,12 @@ export function Onboarding() {
               </div>
             )}
 
-            {step === "games" && activePlatform && (
-              <div className="col" style={{ gap: 16 }}>
-                <GamePlatformTabs
-                  tabs={platformTabs.map((id) => ({ id, label: id, count: games[id]?.length ?? 0 }))}
-                  active={activePlatform}
-                  onChange={(id) => id !== "wanted" && setActivePlatform(id)}
-                  label={t("onboarding.title.games")}
-                />
-                <GamePicker key={activePlatform} selected={games[activePlatform] ?? []} onToggle={toggleGame} limit={LIMITS.gamesPerPlatform} chipColor={platformColor(activePlatform)} />
+            {step === "games" && (
+              <div className="col" style={{ gap: 14 }}>
+                <p className="edit-hint" style={{ margin: "-12px 2px 0" }}>
+                  {t("lib.onboarding.hint")}
+                </p>
+                <PlatformLibrary onOpen={(view, list) => setLibrarySheet({ view, list })} onSteamImport={steamImport ? () => setLibrarySheet("steam") : undefined} />
               </div>
             )}
 
@@ -394,6 +390,13 @@ export function Onboarding() {
       {/* Overlays live in the main shell, which onboarding does not have yet: the picker is drawn here. */}
       <AnimatePresence>
         {avatarPicker && <AvatarPickerSheet current={avatarPreview ?? avatarUrl} onChoose={chooseAvatar} onClose={() => setAvatarPicker(false)} />}
+      </AnimatePresence>
+      <AnimatePresence>
+        {librarySheet === "steam" ? (
+          <SteamImportSheet key="steam" onClose={() => setLibrarySheet(null)} />
+        ) : (
+          librarySheet && <LibrarySheet key={`${librarySheet.view}-${librarySheet.list}`} view={librarySheet.view} list={librarySheet.list} onClose={() => setLibrarySheet(null)} />
+        )}
       </AnimatePresence>
     </div>
   );

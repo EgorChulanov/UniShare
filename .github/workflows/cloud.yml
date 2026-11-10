@@ -2,11 +2,17 @@ name: UniShare Cloud (Telegram / VK / Web)
 
 on:
   push:
-    branches: [main]
+    # "claude/**" too: the production server follows a working branch, and a commit that is
+    # deployed should have been tested (the server can wait for this run: REQUIRE_CI in SECURITY.md).
+    branches: [main, "claude/**"]
     paths: ["cloud/**", ".github/workflows/cloud.yml"]
   pull_request:
     paths: ["cloud/**", ".github/workflows/cloud.yml"]
   workflow_dispatch:
+
+# The jobs only read the repository. Actions are pinned to commits (the comment names the tag).
+permissions:
+  contents: read
 
 concurrency:
   group: cloud-${{ github.ref }}
@@ -29,8 +35,8 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           cache: npm
@@ -44,14 +50,25 @@ jobs:
           DATABASE_URL: postgres://postgres:test@localhost:5432/unishare
       - name: Build
         run: npm run build
+      - name: Known vulnerabilities in production dependencies
+        run: npm audit --omit=dev --audit-level=high
 
   docker:
     runs-on: ubuntu-latest
     needs: test
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Build production image
         run: docker build -t unishare-app cloud
+      - name: The image runs as an unprivileged user
+        run: test "$(docker run --rm --entrypoint id unishare-app -u)" != "0"
+      - name: Validate the compose file and the Caddyfile
+        working-directory: cloud/deploy
+        run: |
+          printf 'POSTGRES_PASSWORD=ci\nDOMAIN=example.org\nSESSION_SECRET=ci\n' > ../.env
+          docker compose --env-file ../.env config --quiet
+          docker run --rm -e DOMAIN=example.org -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+          sh -n backup.sh && bash -n setup-vps.sh
 
   # Optional continuous deployment to your VM. Add repository secrets
   # DEPLOY_HOST, DEPLOY_USER and DEPLOY_SSH_KEY to enable it.
@@ -72,7 +89,11 @@ jobs:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           HOST: ${{ secrets.DEPLOY_HOST }}
           USER: ${{ secrets.DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
-          ssh -i key -o StrictHostKeyChecking=accept-new "$USER@$HOST" \
+          # With the DEPLOY_KNOWN_HOSTS secret (output of: ssh-keyscan <host>) the server's key is
+          # verified; without it the first key seen is accepted, which a fresh runner cannot check.
+          if [ -n "$KNOWN_HOSTS" ]; then printf '%s\n' "$KNOWN_HOSTS" > known_hosts; STRICT="-o StrictHostKeyChecking=yes -o UserKnownHostsFile=known_hosts"; else STRICT="-o StrictHostKeyChecking=accept-new"; fi
+          ssh -i key $STRICT "$USER@$HOST" \
             'cd /opt/unishare && git pull --ff-only && cd cloud/deploy && sudo docker compose --env-file ../.env up -d --build'

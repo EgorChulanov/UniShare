@@ -1,7 +1,7 @@
 // Port of CommunityStoryViewer in UniShare/Features/Chat/CommunityStoriesView.swift.
 // Tapping the right / left side moves between the stories of the rail.
 import { motion, useIsPresent } from "framer-motion";
-import { ChevronLeft, ChevronRight, Gamepad2, Heart, Link2, ShieldCheck, Sparkles, User, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Link2, User, X } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { parseAnyLink } from "@unishare/shared";
 import { useApp } from "../app/store";
@@ -9,18 +9,19 @@ import { mediaUrl } from "../lib/api";
 import { platform } from "../platform/platform";
 import { useT } from "../i18n/i18n";
 import { GlassButton, GlassIconButton } from "../components/ui";
+import { IconGames, IconLike, IconSafety, Logo } from "../components/icons";
 import { useStories } from "./FeedScreen";
 
 const STORY_MS = 7000;
 
 export function StoryGlyph({ symbol, size = 22 }: { symbol: string; size?: number }) {
   const value = symbol.toLowerCase();
-  if (value.includes("shield")) return <ShieldCheck size={size} strokeWidth={2.4} />;
-  if (value.includes("heart")) return <Heart size={size} strokeWidth={2.4} fill="currentColor" />;
-  if (value.includes("person") || value.includes("user")) return <User size={size} strokeWidth={2.4} fill="currentColor" />;
-  if (value.includes("link")) return <Link2 size={size} strokeWidth={2.4} />;
-  if (value.includes("game")) return <Gamepad2 size={size} strokeWidth={2.4} />;
-  return <Sparkles size={size} strokeWidth={2.4} fill="currentColor" />;
+  if (value.includes("shield")) return <IconSafety size={size} />;
+  if (value.includes("heart")) return <IconLike size={size} filled />;
+  if (value.includes("person") || value.includes("user")) return <User size={size} strokeWidth={2} />;
+  if (value.includes("link")) return <Link2 size={size} strokeWidth={2} />;
+  if (value.includes("game")) return <IconGames size={size} />;
+  return <Logo size={size} />;
 }
 
 // The viewer re-renders on every frame for its progress bar, and glisse glass re-measures itself on

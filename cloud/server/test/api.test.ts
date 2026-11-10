@@ -76,7 +76,7 @@ async function onboard(token: string, username: string, games: string[]) {
     platforms: ["PlayStation", "Steam"],
     platformGames: { PlayStation: games, Steam: ["Dota 2"] },
     wantedGames: ["Elden Ring"],
-    gameMetadata: { "dota 2": { name: "Dota 2", coverUrl: "https://example.com/dota.jpg", rawgId: 10213 } },
+    gameMetadata: { "dota 2": { name: "Dota 2", coverUrl: "https://media.rawg.io/media/games/dota.jpg", rawgId: 10213 } },
     onboardingComplete: true,
   });
 }
@@ -113,7 +113,7 @@ test("full teammate flow: sign in, onboard, match, chat, review, block", { skip:
   assert.equal(feed.body.length, 1);
   assert.equal(feed.body[0].username, "Bob");
   assert.deepEqual(feed.body[0].providers, ["telegram"]);
-  assert.equal(feed.body[0].platformGames.Steam[0].coverUrl, "https://example.com/dota.jpg");
+  assert.equal(feed.body[0].platformGames.Steam[0].coverUrl, "https://media.rawg.io/media/games/dota.jpg");
   assert.equal((await call("GET", "/api/feed?kind=skills", aliceToken)).body.length, 0);
 
   const like = await call("POST", "/api/feed/swipe", aliceToken, { targetId: bobProfile.body.uid, kind: "teammates", decision: "like" });
@@ -185,14 +185,22 @@ test("links VK to an existing Telegram account and merges empty profiles", { ski
   // The VK identity first opens the app on its own (empty profile)...
   const lonely = await call("POST", "/api/auth/vk", undefined, { launchParams: launch });
   assert.equal(lonely.body.isNewUser, true);
-  // ...and is then merged into Carol's account through the link token.
-  const linked = await call("POST", "/api/auth/vk", undefined, { launchParams: launch, linkToken: link.body.token, user: { firstName: "Carol" } });
+  // ...a link token sent with sign-in (old clients) is ignored: still the VK account's own profile...
+  const ignored = await call("POST", "/api/auth/vk", undefined, { launchParams: launch, linkToken: link.body.token, user: { firstName: "Carol" } });
+  assert.equal(ignored.status, 200, JSON.stringify(ignored.body));
+  assert.equal(ignored.body.linked, undefined);
+  assert.equal(ignored.body.profile.uid, lonely.body.profile.uid);
+  // ...and it is merged into Carol's account only when its owner confirms the link (details in security.test.ts).
+  const preview = await call("GET", `/api/link/preview?token=${link.body.token}`, ignored.body.token);
+  assert.equal(preview.body.owner.username, "Carol");
+  assert.equal(preview.body.canLink, true);
+  const linked = await call("POST", "/api/link/confirm", ignored.body.token, { token: link.body.token });
   assert.equal(linked.status, 200, JSON.stringify(linked.body));
   assert.equal(linked.body.linked, "vk");
   assert.equal(linked.body.profile.uid, tg.body.profile.uid);
   assert.deepEqual(linked.body.profile.identities.map((identity: { provider: string }) => identity.provider).sort(), ["telegram", "vk"]);
 
-  const reused = await call("POST", "/api/auth/vk", undefined, { launchParams: launch, linkToken: link.body.token });
+  const reused = await call("POST", "/api/link/confirm", linked.body.token, { token: link.body.token });
   assert.equal(reused.body.code, "link_expired");
 
   const viaVk = await call("POST", "/api/auth/vk", undefined, { launchParams: launch });
@@ -373,5 +381,21 @@ test("realtime survives null, non-object and oversized frames from a signed-in c
     second.close();
   } finally {
     detach();
+  }
+});
+
+test("the seeded stories, as VK shows them: the messenger tail is cut, the matching story stays", { skip: !hasDatabase }, async () => {
+  const { storiesForVk } = await import("@unishare/shared");
+  for (const [id, language] of [[9301, "ru"], [9302, "en"]] as const) {
+    const token = (await telegramLogin(id, `stories_${language}`)).body.token as string;
+    await call("PATCH", "/api/me", token, { language });
+    const stories = (await call("GET", "/api/stories", token)).body as import("@unishare/shared").Story[];
+    const matching = stories.find((story) => /-000000000002$/.test(story.id));
+    assert.ok(matching && /Telegram/.test(matching.body), `${language}: the seeded matching story names the messengers`);
+    const shown = storiesForVk(stories);
+    const trimmed = shown.find((story) => story.id === matching!.id);
+    assert.ok(trimmed, `${language}: the matching story is shown in VK`);
+    assert.ok(!/telegram|телеграм|ВКонтакте|\bVK\b/i.test(trimmed!.body) && trimmed!.body.endsWith("."), trimmed!.body);
+    assert.ok(!shown.some((story) => /-000000000004$/.test(story.id)), "the linking story is left out");
   }
 });

@@ -1,22 +1,13 @@
 // Port of ReportSheet in UniShare/Features/Chat/ChatView.swift.
 import { AnimatePresence, motion } from "framer-motion";
-import { BadgeCheck, CircleEllipsis, CircleHelp, Hand, MessageSquareWarning, UserMinus, UserX } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { CircleCheck } from "lucide-react";
+import { useState } from "react";
 import { LIMITS, REPORT_REASONS } from "@unishare/shared";
 import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
 import { GlassButton, SelectedDot, Sheet, Spinner } from "../components/ui";
-
-const ICONS: Record<(typeof REPORT_REASONS)[number]["icon"], ReactNode> = {
-  spam: <MessageSquareWarning size={19} />,
-  content: <Hand size={19} />,
-  harassment: <UserX size={19} />,
-  fake: <CircleHelp size={19} />,
-  underage: <UserMinus size={19} />,
-  other: <CircleEllipsis size={19} />,
-};
 
 export function ReportSheet({ uid, username }: { uid: string; username: string }) {
   const t = useT();
@@ -59,7 +50,7 @@ export function ReportSheet({ uid, username }: { uid: string; username: string }
     >
       {sent ? (
         <div className="col" style={{ alignItems: "center", gap: 20, textAlign: "center", padding: "80px 32px 0" }}>
-          <BadgeCheck size={56} fill="var(--green)" color="var(--bg)" />
+          <CircleCheck size={56} strokeWidth={1.6} color="var(--green)" />
           <span style={{ fontSize: 20, fontWeight: 600 }}>{t("report.submitted")}</span>
           <span className="secondary" style={{ fontSize: 14 }}>
             {t("report.submitted.subtitle")}
@@ -84,7 +75,6 @@ export function ReportSheet({ uid, username }: { uid: string; username: string }
                   setReason(item.key);
                 }}
               >
-                <span style={{ width: 28, display: "flex", justifyContent: "center", color: "var(--accent-text)" }}>{ICONS[item.icon]}</span>
                 <span className="grow">{t(item.key)}</span>
                 <AnimatePresence>
                   {reason === item.key && (

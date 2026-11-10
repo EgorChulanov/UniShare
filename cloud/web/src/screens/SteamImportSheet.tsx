@@ -1,7 +1,8 @@
 // Steam library import: sign in through Steam (or paste a public profile link), then choose
 // games from the owned library; they are added to the profile's Steam list.
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Clock3, ExternalLink, EyeOff, Gamepad2, KeyRound, Link2, RefreshCw, Search, Unlink, X } from "lucide-react";
+import { Check, Clock3, ExternalLink, EyeOff, KeyRound, Link2, RefreshCw, Search, Unlink, X } from "lucide-react";
+import { IconGames } from "../components/icons";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   LIMITS,
@@ -52,7 +53,7 @@ function usePlaytime() {
   };
 }
 
-export function SteamImportSheet() {
+export function SteamImportSheet({ onClose }: { /** Set where the sheet is drawn outside the overlay stack (onboarding). */ onClose?: () => void } = {}) {
   const t = useT();
   const configured = useApp((state) => state.config?.steamImport ?? false);
   const profile = useApp((state) => state.profile)!;
@@ -60,6 +61,7 @@ export function SteamImportSheet() {
   const toast = useApp((state) => state.toast);
   const toastError = useApp((state) => state.toastError);
   const pop = useApp((state) => state.pop);
+  const close = onClose ?? pop;
   const steam = profile.steam;
 
   // A linked account's library, or one opened from a profile link without signing in.
@@ -74,7 +76,8 @@ export function SteamImportSheet() {
   const library = steam ? (load?.status === "ready" ? load.library : null) : (manual?.library ?? null);
   // Opened from the edit sheet, the picks go into its draft (saved with its Save button), so
   // the list and the free room are the draft's, including games added or removed there.
-  const fromEdit = useApp((state) => state.overlays.some((overlay) => overlay.type === "edit"));
+  // Onboarding keeps its picks in the same draft.
+  const fromEdit = useApp((state) => Boolean(onClose) || state.overlays.some((overlay) => overlay.type === "edit"));
   const draftSteam = useEditDraft((state) => state.games.Steam);
   const steamGames = useMemo(
     () => (fromEdit ? (draftSteam ?? []).map((tag) => tag.name) : (profile.platformGames.Steam ?? [])),
@@ -182,11 +185,10 @@ export function SteamImportSheet() {
         useEditDraft.setState({
           games: { ...draft.games, Steam: tags },
           platforms: PLATFORMS.filter((id) => id === "Steam" || draft.platforms.includes(id)),
-          active: "Steam",
         });
         platform.haptic("success");
-        toast(t("steam.added.draft", names.length - steamGames.length), "success");
-        pop();
+        toast(t(onClose ? "steam.added" : "steam.added.draft", names.length - steamGames.length), "success");
+        close();
         return;
       }
       const updated = await api.updateMe({
@@ -197,7 +199,7 @@ export function SteamImportSheet() {
       setProfile(updated);
       platform.haptic("success");
       toast(t("steam.added", names.length - steamGames.length), "success");
-      pop();
+      close();
     } catch (error) {
       toastError(error);
     } finally {
@@ -218,7 +220,7 @@ export function SteamImportSheet() {
   let content: ReactNode;
   let footer: ReactNode = null;
   if (!configured) {
-    content = <StateCard icon={<Gamepad2 size={26} />} title={t("steam.notconfigured.title")} text={t("steam.notconfigured.text")} />;
+    content = <StateCard icon={<IconGames size={26} />} title={t("steam.notconfigured.title")} text={t("steam.notconfigured.text")} />;
   } else if (!steam && !manual) {
     content = <ConnectView onResolved={(input, value) => setManual({ input, library: value })} />;
   } else {
@@ -268,7 +270,7 @@ export function SteamImportSheet() {
             </GlassButton>
           </StateCard>
         ) : library.games.length === 0 ? (
-          <StateCard icon={<Gamepad2 size={26} />} title={t("steam.empty.title")} text={t("steam.empty.text")} />
+          <StateCard icon={<IconGames size={26} />} title={t("steam.empty.title")} text={t("steam.empty.text")} />
         ) : (
           <LibraryGrid
             library={library}
@@ -294,7 +296,7 @@ export function SteamImportSheet() {
   }
 
   return (
-    <Sheet title={t("steam.title")} footer={footer} detent={configured ? "large" : "medium"}>
+    <Sheet title={t("steam.title")} footer={footer} detent={configured ? "large" : "medium"} onClose={onClose}>
       <div className="container steam-body">{content}</div>
       <AnimatePresence>
         {confirmUnlink && (
@@ -420,7 +422,7 @@ function ConnectView({ onResolved }: { onResolved(input: string, library: SteamL
       <div className="steam-points">
         <div>
           <span className="ico">
-            <Gamepad2 size={20} />
+            <IconGames size={20} />
           </span>
           {t("steam.point.games")}
         </div>
@@ -531,7 +533,7 @@ function LibraryHeader({ name, avatarUrl, subtitle, action }: { name: string; av
   return (
     <div className="steam-head glass">
       <span className="steam-avatar">
-        <Avatar url={avatarUrl} size={52} />
+        <Avatar url={avatarUrl} name={name} size={52} />
         <span className="mini">
           <BrandIcon file="steam.svg" size={12} />
         </span>

@@ -17,6 +17,7 @@ import { queryOne, transaction, type Queryable } from "./db";
 import { badRequest, conflict, notFound } from "./lib/errors";
 import { SlidingWindowLimit } from "./lib/ratelimit";
 import { disconnectUser, publish } from "./realtime";
+import { revokeReferralOfBanned } from "./referrals";
 
 /** Trimmed text or null; longer than `max` is a 400, not a silent cut (it is an admin's own note). */
 export function cleanText(value: unknown, max: number, field: string): string | null {
@@ -80,8 +81,11 @@ function parseBan(ban: unknown): { state: BanState; reason: string } {
  * closes the other open reports about them. The caller disconnects their sockets
  * after commit. An account that is already restricted keeps its first ban
  * (reason, date): unban it first to change the state.
+ *
+ * Invite program: an invite this account confirmed is taken back from its inviter. The inviter's
+ * uid is returned so the caller can refresh their open app after commit.
  */
-async function applyBan(db: PoolClient, adminId: string, targetId: string, ban: { state: BanState; reason: string }, reportId: string | null) {
+async function applyBan(db: PoolClient, adminId: string, targetId: string, ban: { state: BanState; reason: string }, reportId: string | null): Promise<string | null> {
   if (targetId === adminId) throw badRequest("You cannot ban yourself", "cannot_ban_self");
   const target = (await db.query<{ is_admin: boolean; account_state: string }>(
     `select is_admin, account_state from users where uid = $1 for update`,
@@ -108,12 +112,14 @@ async function applyBan(db: PoolClient, adminId: string, targetId: string, ban: 
     reason: ban.reason,
     details: { closedReports: closed.rowCount ?? 0 },
   });
+  return revokeReferralOfBanned(db, targetId);
 }
 
 export async function banUser(adminId: string, targetId: string, input: unknown): Promise<void> {
   const ban = parseBan(input);
-  await transaction((db) => applyBan(db, adminId, targetId, ban, null));
+  const inviterId = await transaction((db) => applyBan(db, adminId, targetId, ban, null));
   disconnectUser(targetId);
+  if (inviterId) publish(inviterId, { type: "profile_updated" });
 }
 
 /** Restores an account; false when it was not restricted. */
@@ -172,6 +178,7 @@ export async function moderateReport(adminId: string, reportId: string, input: u
   const ban = body.ban ? parseBan(body.ban) : null;
   if (ban && action !== "resolve") throw badRequest("A ban can only come with resolve");
 
+  let inviterId: string | null = null;
   const subjectId = await transaction(async (db) => {
     const report = (await db.query<{ subject_id: string; state: string }>(`select subject_id, state from reports where id = $1 for update`, [reportId])).rows[0];
     if (!report) throw notFound("Report not found");
@@ -188,10 +195,11 @@ export async function moderateReport(adminId: string, reportId: string, input: u
       [reportId, state, note, adminId],
     );
     await logAdminAction(db, { adminId, action: `report_${action}`, targetId: report.subject_id, reportId, reason: note });
-    if (ban) await applyBan(db, adminId, report.subject_id, ban, reportId);
+    if (ban) inviterId = await applyBan(db, adminId, report.subject_id, ban, reportId);
     return report.subject_id;
   });
   if (ban) disconnectUser(subjectId);
+  if (inviterId) publish(inviterId, { type: "profile_updated" });
   return { subjectId, banned: Boolean(ban) };
 }
 
