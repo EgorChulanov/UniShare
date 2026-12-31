@@ -2,14 +2,15 @@
 // phones that open AirShare at the same time find each other by location
 // (Telegram LocationManager, VK geodata or the browser) or the same network.
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
-import { ChevronRight, Heart, Vibrate, X } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { IconAirShare, IconLike, IconPass } from "../components/icons";
 import { useEffect, useRef, useState } from "react";
 import type { ProfileCard } from "@unishare/shared";
 import { ApiError, api } from "../lib/api";
 import { useApp } from "../app/store";
 import { platform, type GeoPoint } from "../platform/platform";
 import { useT } from "../i18n/i18n";
-import { Avatar, PlatformBadge, Sheet, useEscape } from "../components/ui";
+import { Avatar, GlassButton, GlassSurface, PlatformBadge, Sheet, useEscape } from "../components/ui";
 
 type Status = "searching" | "received" | "sent";
 
@@ -145,33 +146,33 @@ export function AirShareSheet() {
           <motion.div className="phone-illus" style={{ rotate: -10 }} animate={{ x: connected ? 8 : -30, y: connected ? 0 : 8 }} transition={{ type: "spring", stiffness: 160, damping: 13 }}>
             <span className="notch" />
             <span className="phone-avatar" title={me?.username ?? t("airshare.me")}>
-              <Avatar url={me?.avatarUrl} size={40} />
+              <Avatar url={me?.avatarUrl} name={me?.username} size={40} />
             </span>
           </motion.div>
           <motion.div className="phone-illus" style={{ rotate: 10 }} animate={{ x: connected ? -8 : 30, y: connected ? 0 : -8 }} transition={{ type: "spring", stiffness: 160, damping: 13 }}>
             <span className="notch" />
             <span className="phone-avatar" title={first?.username}>
-              <Avatar url={first?.avatarUrl} size={40} />
+              <Avatar url={first?.avatarUrl} name={first?.username} size={40} />
             </span>
           </motion.div>
         </div>
 
         {started ? (
           <>
-            <div className={`airshare-pill ${status !== "searching" ? "found" : ""}`}>
+            <GlassSurface className={`airshare-pill g-airshare-pill ${status !== "searching" ? "found" : ""}`}>
               <span className="dot" />
               {statusText}
-            </div>
+            </GlassSurface>
             {status === "searching" && (
               <p className="airshare-hint">
-                <Vibrate size={18} strokeWidth={2.2} /> {t("airshare.hold")}
+                <IconAirShare size={18} /> {t("airshare.hold")}
               </p>
             )}
           </>
         ) : (
-          <button className="airshare-start" onClick={() => setStarted(true)}>
+          <GlassButton variant="filled" className="g-airshare-start" onClick={() => setStarted(true)}>
             {t("airshare.start")}
-          </button>
+          </GlassButton>
         )}
         {(limited || (noLocation && status === "searching")) && (
           <p className="secondary" style={{ margin: "-14px 32px 0", fontSize: 12, textAlign: "center", position: "relative" }}>
@@ -196,7 +197,7 @@ export function AirShareSheet() {
                     transition={{ type: "spring", stiffness: 260, damping: 26 }}
                     onClick={() => setSelected(profile)}
                   >
-                    <Avatar url={profile.avatarUrl} size={48} ring />
+                    <Avatar url={profile.avatarUrl} name={profile.username} size={48} ring />
                     <div className="grow" style={{ textAlign: "left" }}>
                       <div style={{ fontSize: 15, fontWeight: 600 }}>{profile.username}</div>
                       {profile.games.length > 0 && (
@@ -250,7 +251,7 @@ function AirShareProfileCard({ profile, onDismiss, onLiked }: { profile: Profile
       const state = useApp.getState();
       if (result.matched && result.chatId) {
         platform.haptic("success");
-        state.toast(`${t("feed.swipe.match")} · ${profile.username}`, "success");
+        state.toast(t("feed.match.toast", profile.username), "success");
         void state.loadChats();
         // Only while AirShare is still open: the user may have closed it during the request.
         if (state.overlays.at(-1)?.type === "airshare") {
@@ -289,7 +290,7 @@ function AirShareProfileCard({ profile, onDismiss, onLiked }: { profile: Profile
           <span className="inner-grabber" onPointerDown={(event) => dragControls.start(event)}>
             <span />
           </span>
-          <Avatar url={profile.avatarUrl} size={100} ring />
+          <Avatar url={profile.avatarUrl} name={profile.username} size={100} ring />
           <div style={{ fontSize: 24, fontWeight: 700, marginTop: 16 }}>{profile.username}</div>
           {profile.platforms.length > 0 && (
             <div className="row" style={{ gap: 10, marginTop: 8 }}>
@@ -309,12 +310,12 @@ function AirShareProfileCard({ profile, onDismiss, onLiked }: { profile: Profile
           )}
           <div style={{ flex: 1 }} />
           <div className="row" style={{ gap: 24, width: "100%", padding: "0 24px calc(var(--safe-bottom) + 32px)" }}>
-            <button className="airshare-btn skip" onClick={onDismiss}>
-              <X size={17} strokeWidth={2.8} /> {t("airshare.skip")}
-            </button>
-            <button className="airshare-btn like" onClick={like} disabled={busy}>
-              <Heart size={17} fill="currentColor" /> {t("airshare.like")}
-            </button>
+            <GlassButton destructive className="g-airshare-btn" icon={<IconPass strokeWidth={2.4} />} onClick={onDismiss}>
+              {t("airshare.skip")}
+            </GlassButton>
+            <GlassButton variant="filled" className="g-airshare-btn like" icon={<IconLike filled />} onClick={like} disabled={busy}>
+              {t("airshare.like")}
+            </GlassButton>
           </div>
         </div>
       </motion.div>

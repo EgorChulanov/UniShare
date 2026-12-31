@@ -3,37 +3,52 @@ import { LIMITS, REPORT_REASONS, type Story } from "@unishare/shared";
 import { query, queryOne } from "../db";
 import { requireSession } from "../auth/session";
 import { badRequest, notFound } from "../lib/errors";
-import { assertContentAllowed, assertRateLimit } from "../lib/moderation";
+import { actionLimits, assertContentAllowed, assertRateLimit } from "../lib/moderation";
+import { blockedPair } from "../lib/sql";
 import { publish } from "../realtime";
 import { searchGames } from "../games";
+import { notifyAdminsAboutReport } from "../bot/telegram";
 
 const REASON_KEYS = new Set<string>(REPORT_REASONS.map((reason) => reason.key));
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function socialRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { subjectId?: string; reason?: string; details?: string } }>("/api/reports", async (request) => {
     const session = await requireSession(request);
     const { subjectId, reason } = request.body ?? {};
     const details = String(request.body?.details ?? "").trim().slice(0, LIMITS.reportDetailsMax);
-    if (typeof subjectId !== "string" || subjectId === session.userId) throw badRequest("Invalid profile");
+    if (typeof subjectId !== "string" || !UUID_PATTERN.test(subjectId) || subjectId === session.userId) throw badRequest("Invalid profile");
     if (typeof reason !== "string" || !REASON_KEYS.has(reason)) throw badRequest("Invalid reason");
-    await assertRateLimit("reports", session.userId);
     const subject = await queryOne(`select 1 from users where uid = $1`, [subjectId]);
     if (!subject) throw notFound("Profile is unavailable");
-    await query(
-      `insert into reports (reporter_id, subject_id, reason, details) values ($1, $2, $3, $4)`,
+    // Only valid reports use a slot; the slot is taken atomically (lib/moderation.ts).
+    await assertRateLimit("reports", session.userId);
+    const report = await queryOne<{ id: string }>(
+      `insert into reports (reporter_id, subject_id, reason, details) values ($1, $2, $3, $4) returning id`,
       [session.userId, subjectId, reason, details],
     );
+    // Admins get a Telegram message with Ban / Dismiss buttons (never fails the request).
+    if (report) void notifyAdminsAboutReport(report.id).catch(() => undefined);
     return { ok: true };
   });
 
   app.post<{ Body: { userId?: string } }>("/api/blocks", async (request) => {
     const session = await requireSession(request);
     const userId = request.body?.userId;
-    if (typeof userId !== "string" || userId === session.userId) throw badRequest("Invalid profile");
-    await query(
-      `insert into blocks (blocker_id, blocked_id) values ($1, $2) on conflict do nothing`,
+    if (typeof userId !== "string" || !UUID_PATTERN.test(userId) || userId === session.userId) throw badRequest("Invalid profile");
+    actionLimits.blocks.assert(session.userId);
+    // An unknown id would break the foreign key (a 500): answer 404 instead.
+    const inserted = await query(
+      `insert into blocks (blocker_id, blocked_id)
+       select $1, uid from users where uid = $2
+       on conflict do nothing
+       returning 1`,
       [session.userId, userId],
     );
+    if (!inserted.length) {
+      const known = await queryOne(`select 1 from users where uid = $1`, [userId]);
+      if (!known) throw notFound("Profile is unavailable");
+    }
     // Both sides lose the conversation and pending requests immediately.
     const chats = await query<{ id: string }>(
       `select id from chats where user_low = least($1::uuid, $2::uuid) and user_high = greatest($1::uuid, $2::uuid)`,
@@ -57,12 +72,20 @@ export async function socialRoutes(app: FastifyInstance): Promise<void> {
     const text = String(request.body?.text ?? "").trim().slice(0, LIMITS.reviewMax) || null;
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw badRequest("Rating must be 1–5");
     if (typeof toUid !== "string" || typeof chatId !== "string" || toUid === session.userId) throw badRequest("Invalid review");
-    const chat = await queryOne(
-      `select 1 from chats where id = $1
-         and user_low = least($2::uuid, $3::uuid) and user_high = greatest($2::uuid, $3::uuid)`,
+    if (!UUID_PATTERN.test(toUid) || !UUID_PATTERN.test(chatId)) throw badRequest("Invalid review");
+    // A review needs a real conversation: a chat between the two where both wrote at least once
+    // (the same rule as ChatDetails.canReview), and neither side has blocked the other.
+    const chat = await queryOne<{ mine: boolean; theirs: boolean }>(
+      `select exists (select 1 from messages m where m.chat_id = c.id and m.sender_id = $2) as mine,
+              exists (select 1 from messages m where m.chat_id = c.id and m.sender_id = $3) as theirs
+       from chats c
+       where c.id = $1
+         and c.user_low = least($2::uuid, $3::uuid) and c.user_high = greatest($2::uuid, $3::uuid)
+         and not ${blockedPair("$2", "$3")}`,
       [chatId, session.userId, toUid],
     );
     if (!chat) throw notFound("Chat is unavailable");
+    if (!chat.mine || !chat.theirs) throw badRequest("Reviews open after you both have written in the chat", "review_needs_conversation");
     await assertContentAllowed([text]);
     await assertRateLimit("reviews", session.userId);
     await query(

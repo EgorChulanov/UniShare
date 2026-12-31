@@ -34,7 +34,9 @@ export function verifyVkLaunchParams(
   query: string,
   secret: string,
   expectedAppId: number | null,
-  maxAgeSeconds = 7 * 86_400,
+  // VK issues fresh launch params on every start of the app, so a day is plenty.
+  // A copied launch URL is a sign-in credential for exactly this long.
+  maxAgeSeconds = 86_400,
   now = Date.now(),
 ): VerifiedVkLaunch {
   const params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
@@ -56,8 +58,12 @@ export function verifyVkLaunchParams(
   if (expectedAppId && appId !== expectedAppId) throw new VkAuthError("Launch params belong to another app");
 
   const timestamp = Number(vkParams.vk_ts);
-  if (maxAgeSeconds > 0 && Number.isFinite(timestamp) && now / 1000 - timestamp > maxAgeSeconds) {
-    throw new VkAuthError("VK session expired, reopen the app");
+  if (maxAgeSeconds > 0) {
+    // vk_ts is part of the signature; without it the params would never expire.
+    if (!/^\d{9,11}$/.test(vkParams.vk_ts ?? "")) throw new VkAuthError("Launch params have no vk_ts");
+    const age = now / 1000 - timestamp;
+    if (age > maxAgeSeconds) throw new VkAuthError("VK session expired, reopen the app");
+    if (age < -300) throw new VkAuthError("Launch params are dated in the future");
   }
 
   return {

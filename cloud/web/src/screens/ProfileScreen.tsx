@@ -1,11 +1,18 @@
-// Port of UniShare/Features/Profile/ProfileView.swift.
-import { BadgeCheck, Camera, ChevronRight, Gamepad2, MonitorSmartphone, Pencil, Plus, RefreshCw, Settings, Sparkles, Star, UserCheck } from "lucide-react";
+// Port of UniShare/Features/Profile/ProfileView.swift, laid out like the latest store
+// screenshot (docs/assets/store-mockups/iphone-1.jpg): the hero and one profile card.
+import { AnimatePresence, motion } from "framer-motion";
+import { BadgeCheck, Camera, ChevronRight, Pencil, Plus, RefreshCw, Settings, Star, Ticket } from "lucide-react";
+import { IconGames, IconInvite, IconPC, IconSkills } from "../components/icons";
 import { useMemo, useState } from "react";
 import { normalizeGameName, subscriptionService, type DiscoveryKind, type GameTag, type MyProfile, type Subscription } from "@unishare/shared";
 import { collapseOnScroll, useApp } from "../app/store";
 import { useI18n, useT } from "../i18n/i18n";
-import { Avatar, BrandIcon, GameCircle, PlatformBadgeRow, PlatformMark, platformColor } from "../components/ui";
+import { Avatar, BrandIcon, GlassButton, GlassIconButton, PlatformBadgeRow } from "../components/ui";
 import { ProfileCardFace, type CardFaceData } from "../components/ProfileCardFace";
+import { HandleList } from "../components/PlatformLibrary";
+import { TierBadge } from "../components/TierBadge";
+import { invitesAvailable } from "../lib/invite";
+import { nextInviteTier } from "@unishare/shared";
 
 export function tagFor(profile: Pick<MyProfile, "gameMetadata">, name: string): GameTag {
   const known = profile.gameMetadata[normalizeGameName(name)];
@@ -15,7 +22,6 @@ export function tagFor(profile: Pick<MyProfile, "gameMetadata">, name: string): 
 export function ProfileScreen() {
   const t = useT();
   const profile = useApp((state) => state.profile);
-  const push = useApp((state) => state.push);
   const onScroll = useMemo(() => collapseOnScroll(), []);
   if (!profile) return null;
 
@@ -23,11 +29,11 @@ export function ProfileScreen() {
     <div className="screen" onScroll={onScroll}>
       <ProfileHero profile={profile} />
       <div className="container">
-        <div className="col" style={{ gap: 18, paddingTop: 24 }}>
+        <div className="col" style={{ gap: 26, paddingTop: 24 }}>
           <ProfileCardPreview profile={profile} />
-          <GamesCard profile={profile} />
+          <InviteEntry profile={profile} />
+          <HandleList inset accounts={profile.platformAccounts ?? []} hint={t("lib.accounts.own")} />
           {profile.subscriptions.length > 0 && <SubscriptionsSection subscriptions={profile.subscriptions} />}
-          <SkillsProfileButton profile={profile} />
         </div>
       </div>
     </div>
@@ -39,30 +45,29 @@ function ProfileHero({ profile }: { profile: MyProfile }) {
   const t = useT();
   const push = useApp((state) => state.push);
   const edit = () => push({ type: "edit" });
+  const pickAvatar = () => push({ type: "avatar" });
   const gameCount = new Set([...profile.games, ...Object.values(profile.platformGames).flat()].map((name) => normalizeGameName(name ?? ""))).size;
   return (
     <header className="profile-hero">
-      <button className="hero-settings liquid" onClick={() => push({ type: "settings" })} aria-label={t("profile.settings")}>
-        <Settings size={20} strokeWidth={2.2} />
-      </button>
+      {/* The hero is violet in both themes, so its glass is the dark one (data-theme). */}
+      <GlassIconButton className="gp-hero-gear gp-frost" data-theme="dark" icon={<Settings strokeWidth={2.2} />} onClick={() => push({ type: "settings" })} aria-label={t("profile.settings")} />
       <div className="hero-body">
         <div className="profile-avatar">
-          <button onClick={edit} aria-label={t("profile.change.avatar")}>
-            <Avatar url={profile.avatarUrl} size={112} />
+          <button onClick={pickAvatar} aria-label={t("profile.change.avatar")}>
+            <Avatar url={profile.avatarUrl} name={profile.username} size={112} />
           </button>
-          <button className="camera" onClick={edit} aria-label={t("profile.change.avatar")}>
-            <Camera size={15} strokeWidth={2.4} />
-          </button>
+          <GlassIconButton className="gp-camera gp-flat" data-theme="dark" size={36} variant="filled" icon={<Camera strokeWidth={2.4} />} onClick={pickAvatar} aria-label={t("profile.change.avatar")} />
         </div>
         <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
           <div className="row" style={{ gap: 7, minWidth: 0 }}>
             <h1 className="hero-name ellipsis">{profile.username}</h1>
             {profile.rating >= 4.5 && <BadgeCheck size={22} fill="#fff" color="var(--primary)" />}
+            {profile.invites.showBadge && <TierBadge tier={profile.invites.tier} size={24} onDark />}
           </div>
           {profile.status && <p className="hero-status clamp-2">{profile.status}</p>}
-          <button className="hero-edit" onClick={edit}>
-            <Pencil size={12} strokeWidth={2.6} /> {t("profile.edit")}
-          </button>
+          <GlassButton small className="gp-hero-edit gp-frost" data-theme="dark" icon={<Pencil strokeWidth={2.6} />} onClick={edit}>
+            {t("profile.edit")}
+          </GlassButton>
         </div>
       </div>
       <div className="hero-stats">
@@ -71,11 +76,11 @@ function ProfileHero({ profile }: { profile: MyProfile }) {
           {profile.rating > 0 ? `${profile.rating.toFixed(1)} · ${profile.reviewCount}` : t("profile.stats.no_reviews")}
         </span>
         <span aria-label={t("profile.stats.games", gameCount)}>
-          <Gamepad2 size={18} strokeWidth={2.2} />
+          <IconGames size={18} />
           {gameCount}
         </span>
         <span aria-label={t("profile.stats.platforms", profile.platforms.length)}>
-          <MonitorSmartphone size={17} strokeWidth={2.2} />
+          <IconPC size={17} />
           {profile.platforms.length}
         </span>
         {profile.platforms.length > 0 && (
@@ -88,7 +93,10 @@ function ProfileHero({ profile }: { profile: MyProfile }) {
   );
 }
 
-/** The card exactly as others see it in the feed, with a switch between Exchange and Skills. */
+/**
+ * The one card on My Profile, exactly as others see it in the feed, with a switch
+ * between Exchange and Skills. Tapping it edits what that card shows.
+ */
 function ProfileCardPreview({ profile }: { profile: MyProfile }) {
   const t = useT();
   const push = useApp((state) => state.push);
@@ -103,78 +111,96 @@ function ProfileCardPreview({ profile }: { profile: MyProfile }) {
     wantedGames: profile.wantedGames.map((name) => tagFor(profile, name)),
     skills: profile.skills,
     rating: profile.rating,
+    inviteTier: profile.invites.showBadge ? profile.invites.tier : null,
   };
   const other: DiscoveryKind = kind === "teammates" ? "skills" : "teammates";
+  const noSkills = kind === "skills" && !profile.hasSkillsProfile;
+  const hint = kind === "teammates" ? "profile.card.hint.teammates" : noSkills ? "profile.card.hint.skills.empty" : "profile.card.hint.skills";
+  const open = () => push({ type: kind === "skills" ? "skills" : "edit" });
+
   return (
     <section className="col" style={{ gap: 10 }}>
       <div className="row px" style={{ gap: 10 }}>
         <h2 className="section-title grow">{t("profile.card.title")}</h2>
-        <button className="capsule-btn" onClick={() => setKind(other)}>
-          <RefreshCw size={13} strokeWidth={2.6} /> {t(other === "skills" ? "feed.segment.skills" : "feed.segment.teammates")}
-        </button>
+        <GlassButton
+          small
+          className="gp-card-switch gp-flat"
+          icon={<RefreshCw strokeWidth={2.6} />}
+          onClick={() => setKind(other)}
+          aria-label={t("profile.card.switch", t(other === "skills" ? "feed.segment.skills" : "feed.segment.teammates"))}
+        >
+          {t(other === "skills" ? "feed.segment.skills" : "feed.segment.teammates")}
+        </GlassButton>
       </div>
-      <p className="secondary px" style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>
-        {t("profile.card.hint")}
-      </p>
-      <div className="card-face" role="button" tabIndex={0} onClick={() => push({ type: kind === "skills" ? "skills" : "edit" })} onKeyDown={(event) => event.key === "Enter" && push({ type: kind === "skills" ? "skills" : "edit" })}>
-        <ProfileCardFace card={card} kind={kind} footer={false} />
-      </div>
+      <p className="card-hint secondary px">{t(hint)}</p>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={kind}
+          className="card-face"
+          role="button"
+          tabIndex={0}
+          aria-label={t(hint)}
+          onClick={open}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            open();
+          }}
+          initial={{ opacity: 0, y: 10, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -6, scale: 0.985 }}
+          whileTap={{ scale: 0.985 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+        >
+          <ProfileCardFace card={card} kind={kind} footer={false} skillsInvite={noSkills ? <SkillsInvite /> : undefined} />
+        </motion.div>
+      </AnimatePresence>
     </section>
   );
 }
 
-/** Games card: one row per platform, alternating leading / trailing alignment, then the wanted games; tap to edit. */
-function GamesCard({ profile }: { profile: MyProfile }) {
+/** Invite program: a passive row under the card that opens the Invite sheet, with the progress to the next badge. */
+function InviteEntry({ profile }: { profile: MyProfile }) {
   const t = useT();
   const push = useApp((state) => state.push);
-  if (!profile.platforms.length && !profile.wantedGames.length) return null;
+  const config = useApp((state) => state.config);
+  if (!invitesAvailable(config)) return null;
+  const { confirmed } = profile.invites;
+  const next = nextInviteTier(confirmed);
   return (
-    <div className="card-surface games-card" role="button" tabIndex={0} onClick={() => push({ type: "edit" })} onKeyDown={(event) => event.key === "Enter" && push({ type: "edit" })}>
-      <div className="row" style={{ padding: "16px 16px 4px", gap: 8 }}>
-        <span className="grow" style={{ fontSize: 17, fontWeight: 800 }}>
-          {t("profile.games")}
+    <button className="invite-entry glass" onClick={() => push({ type: "invite" })}>
+      <span className="emblem">
+        <IconInvite size={22} />
+      </span>
+      <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
+        <span className="t">{t("invite.entry")}</span>
+        <span className="s">
+          {confirmed === 0 ? t("invite.entry.none") : next ? t("invite.entry.next", next.left, t(`invite.tier.${next.tier}`)) : t("invite.entry.max")}
         </span>
-        <ChevronRight size={18} strokeWidth={2.6} className="secondary" />
-      </div>
-      {profile.platforms.map((id, index) => (
-        <div key={id}>
-          {index > 0 && <div className="divider" style={{ margin: "0 16px" }} />}
-          <GamesRow title={id} mark={<PlatformMark platform={id} size={22} />} color={platformColor(id)} games={(profile.platformGames[id] ?? []).map((name) => tagFor(profile, name))} />
-        </div>
-      ))}
-      {profile.wantedGames.length > 0 && (
-        <div>
-          {profile.platforms.length > 0 && <div className="divider" style={{ margin: "0 16px" }} />}
-          <GamesRow title={t("profile.wanted")} color="var(--accent-text)" games={profile.wantedGames.map((name) => tagFor(profile, name))} />
-        </div>
-      )}
-      <div style={{ height: 8 }} />
-    </div>
+        {confirmed > 0 && next && (
+          <progress className="invite-progress thin" value={confirmed} max={next.invites} aria-label={t("invite.progress.label", confirmed, next.invites)} />
+        )}
+      </span>
+      <ChevronRight size={18} className="secondary" style={{ opacity: 0.6 }} />
+    </button>
   );
 }
 
-function GamesRow({ title, mark, color, games }: { title: string; mark?: React.ReactNode; color: string; games: GameTag[] }) {
+/** In place of an empty skills card: what the skills profile is for, and the way to create it. */
+function SkillsInvite() {
   const t = useT();
   return (
-    <div className="col" style={{ gap: 10, padding: "12px 16px" }}>
-      <span className="row" style={{ gap: 8, fontSize: 13, fontWeight: 700, color: "var(--text-2)" }}>
-        {mark}
-        {title}
+    <div className="skills-invite">
+      <span className="emblem">
+        <IconSkills size={22} />
       </span>
-      {games.length === 0 ? (
-        <span className="secondary" style={{ fontSize: 13 }}>
-          {t("profile.games.add.hint")}
-        </span>
-      ) : (
-        <div className="h-scroll" style={{ gap: 12 }}>
-          {games.map((game) => (
-            <div key={game.name} className="game-item" style={{ width: 60 }}>
-              <GameCircle game={game} color={color} size={52} />
-              <span style={{ width: 60, fontSize: 11 }}>{game.name}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      <div className="col" style={{ gap: 4, minWidth: 0 }}>
+        <span className="title">{t("profile.skills.create")}</span>
+        <span className="text">{t("profile.card.skills.invite")}</span>
+      </div>
+      <span className="cta">
+        <Plus size={15} strokeWidth={2.8} /> {t("profile.card.skills.cta")}
+      </span>
     </div>
   );
 }
@@ -195,8 +221,8 @@ function SubscriptionsSection({ subscriptions }: { subscriptions: Subscription[]
   const t = useT();
   const language = useI18n((state) => state.language);
   return (
-    <div className="col" style={{ gap: 10 }}>
-      <div className="caption px">{t("profile.subscriptions")}</div>
+    <section className="col" style={{ gap: 12 }}>
+      <h2 className="section-title px">{t("profile.subscriptions")}</h2>
       <div className="col" style={{ gap: 8 }}>
         {subscriptions.map((subscription) => {
           const service = subscriptionService(subscription.name);
@@ -204,9 +230,7 @@ function SubscriptionsSection({ subscriptions }: { subscriptions: Subscription[]
           return (
             <div key={subscription.id} className="glass" style={{ margin: "0 16px", padding: "14px 16px", borderRadius: 20 }}>
               <div className="row" style={{ gap: 12 }}>
-                <span style={{ width: 22, height: 22, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--accent-text)" }}>
-                  {service?.brand ? <BrandIcon file={service.brand} size={20} /> : <Sparkles size={18} />}
-                </span>
+                <span className="sub-icon">{service?.brand ? <BrandIcon file={service.brand} size={20} /> : <Ticket size={18} />}</span>
                 <div className="grow col" style={{ gap: 2 }}>
                   <span style={{ fontSize: 16, fontWeight: 600 }}>{subscription.name}</span>
                   {subscription.planName && (
@@ -236,23 +260,6 @@ function SubscriptionsSection({ subscriptions }: { subscriptions: Subscription[]
           );
         })}
       </div>
-    </div>
-  );
-}
-
-function SkillsProfileButton({ profile }: { profile: MyProfile }) {
-  const t = useT();
-  const push = useApp((state) => state.push);
-  return (
-    <button className="skills-cta" onClick={() => push({ type: "skills" })}>
-      <span className="ico">{profile.hasSkillsProfile ? <UserCheck size={17} /> : <Plus size={18} strokeWidth={2.6} />}</span>
-      <div className="grow col" style={{ gap: 2, textAlign: "left", minWidth: 0 }}>
-        <span style={{ fontSize: 15, fontWeight: 600 }}>{t(profile.hasSkillsProfile ? "profile.skills.edit" : "profile.skills.create")}</span>
-        <span className="secondary ellipsis" style={{ fontSize: 12 }}>
-          {profile.hasSkillsProfile ? profile.skills.slice(0, 3).join(", ") : t("profile.skills.subtitle")}
-        </span>
-      </div>
-      <ChevronRight size={14} className="secondary" />
-    </button>
+    </section>
   );
 }

@@ -2,19 +2,51 @@ import {
   LIMITS,
   PLATFORMS,
   isPlatform,
+  inviteTier,
   normalizeGameName,
   sanitizeGameName,
+  sanitizePickedAvatar,
   sanitizeUsername,
   uniqueGameNames,
   type GameTag,
   type LinkedIdentity,
   type MyProfile,
+  type PlatformAccount,
   type Platform,
   type ProfileCard,
   type ProfileUpdate,
+  type SteamAccount,
   type Subscription,
 } from "@unishare/shared";
 import { badRequest } from "./errors";
+// Security: image URLs shown to other players are checked against host allowlists, on write and on read.
+import { isAvatarArtUrl, sanitizeCoverUrl, sanitizePlatformPhotoUrl } from "@unishare/shared";
+import { config } from "../config";
+
+/**
+ * An avatar value that is safe to hand to other clients: a preset, a file this server stores,
+ * game art, or the photo of a linked platform account. Anything else (rows saved before the
+ * allowlist existed) reads as "no avatar".
+ */
+export function safeAvatarUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (value.startsWith("preset:")) return value;
+  if (/^\/media\/avatars\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/.test(value)) return value;
+  const bucket = config.storage.s3PublicUrl?.replace(/\/$/, "");
+  if (bucket && value.startsWith(`${bucket}/avatars/`) && !value.includes("..")) return value;
+  if (isAvatarArtUrl(value)) return value;
+  return sanitizePlatformPhotoUrl(value);
+}
+
+/** Game metadata with covers limited to the allowed art hosts (also cleans rows saved earlier). */
+export function safeGameMetadata(metadata: Record<string, GameTag> | null | undefined): Record<string, GameTag> {
+  const result: Record<string, GameTag> = {};
+  for (const [key, tag] of Object.entries(metadata ?? {})) {
+    if (!tag || typeof tag !== "object") continue;
+    result[key] = tag.coverUrl ? { ...tag, coverUrl: sanitizeCoverUrl(tag.coverUrl) } : tag;
+  }
+  return result;
+}
 
 export interface UserRow {
   uid: string;
@@ -38,6 +70,12 @@ export interface UserRow {
   rating: number;
   review_count: number;
   account_state: string;
+  /** Added by migration 004_admin.sql. */
+  is_admin?: boolean;
+  /** Added by migration 008_referrals.sql. */
+  invites_confirmed?: number;
+  boost_until?: string | null;
+  show_invite_badge?: boolean;
   created_at: string;
   updated_at: string;
   providers?: string[] | null;
@@ -54,7 +92,7 @@ export interface IdentityRow {
 
 /** Selects a user row plus the list of linked providers (for platform icons). */
 export const USER_COLUMNS = `u.*,
-  array(select i.provider from user_identities i where i.user_id = u.uid and i.provider <> 'dev' order by i.provider) as providers`;
+  array(select i.provider from user_identities i where i.user_id = u.uid and i.provider not in ('dev', 'steam') order by i.provider) as providers`;
 
 export function identityUrl(identity: Pick<IdentityRow, "provider" | "provider_user_id" | "username">): string | null {
   if (identity.provider === "telegram") return identity.username ? `https://t.me/${identity.username}` : null;
@@ -74,26 +112,37 @@ export function toLinkedIdentities(rows: IdentityRow[]): LinkedIdentity[] {
     }));
 }
 
+function toSteamAccount(rows: IdentityRow[]): SteamAccount | null {
+  const steam = rows.find((row) => row.provider === "steam");
+  if (!steam) return null;
+  return {
+    steamId: steam.provider_user_id,
+    personaName: steam.display_name,
+    avatarUrl: steam.photo_url,
+    profileUrl: `https://steamcommunity.com/profiles/${steam.provider_user_id}`,
+  };
+}
+
 function platformsOf(row: UserRow): Platform[] {
   return (row.platforms ?? []).filter(isPlatform);
 }
 
-export function toMyProfile(row: UserRow, identities: IdentityRow[]): MyProfile {
+export function toMyProfile(row: UserRow, identities: IdentityRow[], platformAccounts: PlatformAccount[] = []): MyProfile {
   const platformGames: Partial<Record<Platform, string[]>> = {};
   for (const [platform, games] of Object.entries(row.platform_games ?? {})) {
     if (isPlatform(platform)) platformGames[platform] = games;
   }
-  const withPhoto = identities.find((identity) => identity.photo_url);
+  const withPhoto = identities.find((identity) => safeAvatarUrl(identity.photo_url));
   return {
     uid: row.uid,
     username: row.username,
-    avatarUrl: row.avatar_url,
+    avatarUrl: safeAvatarUrl(row.avatar_url),
     status: row.status,
     platforms: platformsOf(row),
     platformGames,
     games: row.games ?? [],
     wantedGames: row.wanted_games ?? [],
-    gameMetadata: row.game_metadata ?? {},
+    gameMetadata: safeGameMetadata(row.game_metadata),
     skills: row.skills ?? [],
     skillsDescription: row.skills_description,
     hasSkillsProfile: row.has_skills_profile,
@@ -105,11 +154,20 @@ export function toMyProfile(row: UserRow, identities: IdentityRow[]): MyProfile 
     reviewCount: row.review_count,
     createdAt: row.created_at,
     identities: toLinkedIdentities(identities),
+    isAdmin: Boolean(row.is_admin),
+    steam: toSteamAccount(identities),
+    platformAccounts,
+    invites: {
+      confirmed: row.invites_confirmed ?? 0,
+      tier: inviteTier(row.invites_confirmed ?? 0),
+      boostUntil: row.boost_until && Date.parse(row.boost_until) > Date.now() ? row.boost_until : null,
+      showBadge: row.show_invite_badge !== false,
+    },
     suggestions: row.onboarding_complete
       ? undefined
       : {
           username: identities.find((identity) => identity.username)?.username ?? null,
-          avatarUrl: withPhoto?.photo_url ?? null,
+          avatarUrl: safeAvatarUrl(withPhoto?.photo_url),
         },
   };
 }
@@ -118,7 +176,7 @@ export function toProfileCard(row: UserRow): ProfileCard {
   const metadata = row.game_metadata ?? {};
   const tag = (name: string): GameTag => {
     const known = metadata[normalizeGameName(name)];
-    return { name, coverUrl: known?.coverUrl ?? null, rawgId: known?.rawgId ?? null, steamAppId: known?.steamAppId ?? null };
+    return { name, coverUrl: sanitizeCoverUrl(known?.coverUrl), rawgId: known?.rawgId ?? null, steamAppId: known?.steamAppId ?? null };
   };
   const platforms = platformsOf(row);
   const platformGames: Partial<Record<Platform, GameTag[]>> = {};
@@ -129,7 +187,7 @@ export function toProfileCard(row: UserRow): ProfileCard {
   return {
     uid: row.uid,
     username: row.username ?? "player",
-    avatarUrl: row.avatar_url,
+    avatarUrl: safeAvatarUrl(row.avatar_url),
     status: row.status,
     platforms,
     platformGames,
@@ -143,6 +201,8 @@ export function toProfileCard(row: UserRow): ProfileCard {
     isOnline: row.is_online,
     lastSeen: row.last_seen,
     providers: (row.providers ?? []).filter((p): p is "telegram" | "vk" => p === "telegram" || p === "vk"),
+    // The tier only: how many people someone invited is never public, and the owner can hide the badge.
+    inviteTier: row.show_invite_badge === false ? null : inviteTier(row.invites_confirmed ?? 0),
   };
 }
 
@@ -154,16 +214,6 @@ function optionalText(value: unknown, max: number, field: string): string | null
   const trimmed = value.trim();
   if (trimmed.length > max) throw badRequest(`${field} is too long`, `${field}_too_long`);
   return trimmed || null;
-}
-
-function httpsUrl(value: unknown): string | null {
-  if (typeof value !== "string" || value.length > 2048) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
-  } catch {
-    return value.startsWith("/media/") ? value : null;
-  }
 }
 
 function sanitizeSubscriptions(value: unknown): Subscription[] {
@@ -197,7 +247,8 @@ function sanitizeMetadata(value: unknown): Record<string, GameTag> {
     if (!name) continue;
     result[normalizeGameName(name)] = {
       name,
-      coverUrl: httpsUrl(tag.coverUrl),
+      // Covers are loaded by everyone who sees the card: only art hosts, never an arbitrary URL.
+      coverUrl: sanitizeCoverUrl(tag.coverUrl),
       rawgId: Number.isSafeInteger(tag.rawgId) ? Number(tag.rawgId) : null,
       steamAppId: Number.isSafeInteger(tag.steamAppId) && Number(tag.steamAppId) > 0 ? Number(tag.steamAppId) : null,
     };
@@ -205,15 +256,27 @@ function sanitizeMetadata(value: unknown): Record<string, GameTag> {
   return result;
 }
 
+/**
+ * An avatar a profile patch may set: none, a preset or game art (the rule of POST /api/me/avatar/pick),
+ * or a photo the account owns (routes/avatar.ts ownAvatarMatcher). Anything else is refused, not dropped.
+ */
+function avatarColumn(value: unknown, isOwnAvatar: (url: string) => boolean): string | null {
+  if (value === null) return null;
+  const picked = sanitizePickedAvatar(value);
+  if (picked) return picked;
+  if (typeof value === "string" && isOwnAvatar(value)) return value;
+  throw badRequest("Pick a UniShare avatar, game art or your own photo", "invalid_avatar");
+}
+
 /** Validates a profile patch and converts it into column → value pairs. */
-export function profileUpdateToColumns(update: ProfileUpdate): Record<string, unknown> {
+export function profileUpdateToColumns(update: ProfileUpdate, isOwnAvatar: (url: string) => boolean = () => false): Record<string, unknown> {
   const columns: Record<string, unknown> = {};
   if (update.username !== undefined) {
     const username = typeof update.username === "string" ? sanitizeUsername(update.username) : null;
     if (!username) throw badRequest("Username must contain 3–30 letters, digits, '_', '.' or '-'", "invalid_username");
     columns.username = username;
   }
-  if (update.avatarUrl !== undefined) columns.avatar_url = update.avatarUrl === null ? null : httpsUrl(update.avatarUrl);
+  if (update.avatarUrl !== undefined) columns.avatar_url = avatarColumn(update.avatarUrl, isOwnAvatar);
   if (update.status !== undefined) columns.status = optionalText(update.status, LIMITS.statusMax, "status");
   if (update.platforms !== undefined) {
     if (!Array.isArray(update.platforms)) throw badRequest("platforms must be an array");
@@ -254,6 +317,8 @@ export function profileUpdateToColumns(update: ProfileUpdate): Record<string, un
     columns.language = update.language;
   }
   if (update.allowDirectContact !== undefined) columns.allow_direct_contact = Boolean(update.allowDirectContact);
-  if (update.onboardingComplete !== undefined) columns.onboarding_complete = Boolean(update.onboardingComplete);
+  if (update.showInviteBadge !== undefined) columns.show_invite_badge = Boolean(update.showInviteBadge);
+  // One-way: a finished profile cannot be turned back into an "empty" one by its owner.
+  if (update.onboardingComplete === true) columns.onboarding_complete = true;
   return columns;
 }

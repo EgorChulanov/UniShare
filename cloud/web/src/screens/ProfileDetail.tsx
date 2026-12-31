@@ -1,15 +1,19 @@
 // Port of ProfileDetailSheet in UniShare/Features/Feed/FeedCardsOverlay.swift.
 // Opened from search, chats or AirShare it also gets a Like / Message button.
 // Other people's profiles get Report / Block in the top-left menu, as in ChatView.
-import { AnimatePresence, motion } from "framer-motion";
-import { Ellipsis, Flag, Gamepad2, Heart, MessageCircle, Search, Star, UserX } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
+import { Flag, Star, UserX } from "lucide-react";
+import { IconChats, IconGames, IconLike } from "../components/icons";
 import { useEffect, useMemo, useState } from "react";
 import type { DiscoveryKind, GameTag, Platform, ProfileCard } from "@unishare/shared";
 import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { ActionSheet, Avatar, PlatformBadgeRow, PlatformMark, Sheet, Spinner, gameInitials, useEscape } from "../components/ui";
+import { ActionSheet, Avatar, GlassButton, PlatformBadgeRow, PlatformMark, SearchInput, Sheet, Spinner, gameInitials, platformName } from "../components/ui";
+import { TierBadge } from "../components/TierBadge";
+import { HandleList } from "../components/PlatformLibrary";
+import { GuardedMenu } from "./ChatView";
 import { useFeed } from "./FeedScreen";
 
 export function ProfileDetailSheet({ uid, card: initial, source }: { uid: string; card?: ProfileCard; source?: "feed" }) {
@@ -24,9 +28,7 @@ export function ProfileDetailSheet({ uid, card: initial, source }: { uid: string
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
-  useEscape(() => setMenuOpen(false), menuOpen);
 
   useEffect(() => {
     api
@@ -72,7 +74,7 @@ export function ProfileDetailSheet({ uid, card: initial, source }: { uid: string
       setLiked((current) => [...current, kind]);
       if (chatId) {
         platform.haptic("success");
-        useApp.getState().toast(`${t("feed.swipe.match")} · ${card.username}`, "success");
+        useApp.getState().toast(t("feed.match.toast", card.username), "success");
         await useApp.getState().loadChats();
         if (isOpen()) useApp.getState().replace({ type: "chat", chatId });
       } else {
@@ -111,64 +113,42 @@ export function ProfileDetailSheet({ uid, card: initial, source }: { uid: string
     }
   };
 
+  // The menu sits in the sheet's top-left corner, so its card opens rightwards.
   const menu =
     isOther && card ? (
-      <div style={{ position: "relative" }}>
-        <button className="close-btn" onClick={() => setMenuOpen((open) => !open)} aria-label={t("chat.more")} aria-expanded={menuOpen}>
-          <Ellipsis size={20} strokeWidth={2.6} color="var(--accent-text)" />
-        </button>
-        <AnimatePresence>
-          {menuOpen && (
-            <>
-              <div style={{ position: "fixed", inset: 0, zIndex: 4 }} onClick={() => setMenuOpen(false)} />
-              <motion.div
-                className="menu-pop material"
-                style={{ left: 0, right: "auto", transformOrigin: "top left" }}
-                initial={{ opacity: 0, scale: 0.6 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.8 }}
-                transition={{ type: "spring", stiffness: 520, damping: 34 }}
-              >
-                <button
-                  className="destructive"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    useApp.getState().push({ type: "report", uid: card.uid, username: card.username });
-                  }}
-                >
-                  {t("chat.report")} <Flag size={18} />
-                </button>
-                <button
-                  className="destructive"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setConfirmBlock(true);
-                  }}
-                >
-                  {t("chat.block")} <UserX size={18} />
-                </button>
-              </motion.div>
-            </>
-          )}
-        </AnimatePresence>
-      </div>
+      <GuardedMenu
+        accent
+        align="start"
+        aria-label={t("chat.more")}
+        items={[
+          { label: t("chat.report"), icon: <Flag />, destructive: true, onSelect: () => useApp.getState().push({ type: "report", uid: card.uid, username: card.username }) },
+          { label: t("chat.block"), icon: <UserX />, destructive: true, onSelect: () => setConfirmBlock(true) },
+        ]}
+      />
     ) : undefined;
 
   const footer =
     showActions && card ? (
       <div className="sheet-footer">
         {existingChat ? (
-          <button
-            className="btn-primary"
-            style={{ borderRadius: 16 }}
+          <GlassButton
+            variant="filled"
+            className="gs-cta"
+            icon={<IconChats filled />}
             onClick={() => useApp.getState().replace({ type: "chat", chatId: existingChat.id })}
           >
-            <MessageCircle size={18} fill="currentColor" /> {t("profile.write")}
-          </button>
+            {t("profile.write")}
+          </GlassButton>
         ) : (
-          <button className="btn-primary" style={{ borderRadius: 16 }} disabled={busy || liked.includes(kind)} onClick={() => void like()}>
-            {busy ? <Spinner size={18} /> : <Heart size={18} fill="currentColor" />} {liked.includes(kind) ? t("profile.liked") : t("airshare.like")}
-          </button>
+          <GlassButton
+            variant="filled"
+            className="gs-cta"
+            icon={busy ? <Spinner size={18} /> : <IconLike filled />}
+            disabled={busy || liked.includes(kind)}
+            onClick={() => void like()}
+          >
+            {liked.includes(kind) ? t("profile.liked") : t("airshare.like")}
+          </GlassButton>
         )}
       </div>
     ) : undefined;
@@ -182,17 +162,17 @@ export function ProfileDetailSheet({ uid, card: initial, source }: { uid: string
             {missing ? <span className="secondary">{t("error.generic")}</span> : <Spinner />}
           </div>
         ) : (
-          <div className="container col" style={{ gap: 20, padding: "4px 20px 20px" }}>
+          <div className="container col gs-scrolls" style={{ gap: 20, padding: "4px 20px 20px" }}>
             <DetailHero card={card} />
 
-            <label className="search-field glass compact">
-              <Search size={18} strokeWidth={2.4} />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("feed.search.placeholder")} enterKeyHint="search" />
-            </label>
+            {/* Sent only to the owner and their matches (GET /api/users/:uid). */}
+            <HandleList accounts={card.platformAccounts ?? []} hint={isOther ? undefined : t("lib.accounts.own")} />
+
+            <SearchInput value={query} onChange={setQuery} placeholder={t("feed.search.placeholder")} enterKeyHint="search" />
 
             {card.platforms.map((id) => {
               const tags = filter(card.platformGames[id] ?? []);
-              return tags.length ? <GameList key={id} title={id} platform={id} tags={tags} /> : null;
+              return tags.length ? <GameList key={id} title={platformName(id)} platform={id} tags={tags} /> : null;
             })}
             {filter(card.wantedGames).length > 0 && <GameList title={t("profile.wanted")} tags={filter(card.wantedGames)} />}
 
@@ -217,9 +197,7 @@ export function ProfileDetailSheet({ uid, card: initial, source }: { uid: string
         )}
         {missing && !card && (
           <div className="center">
-            <button className="btn-plain" onClick={pop}>
-              {t("common.close")}
-            </button>
+            <GlassButton onClick={pop}>{t("common.close")}</GlassButton>
           </div>
         )}
       </Sheet>
@@ -251,11 +229,14 @@ function DetailHero({ card }: { card: ProfileCard }) {
       </span>
       <div className="row" style={{ position: "relative", gap: 16 }}>
         <span className="card-avatar">
-          <Avatar url={card.avatarUrl} size={80} online={card.isOnline} />
+          <Avatar url={card.avatarUrl} name={card.username} size={80} online={card.isOnline} />
         </span>
         <div className="col grow" style={{ gap: 4, minWidth: 0 }}>
-          <span className="ellipsis" style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.01em" }}>
-            {card.username}
+          <span className="row" style={{ gap: 8, minWidth: 0 }}>
+            <span className="ellipsis" style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.01em" }}>
+              {card.username}
+            </span>
+            <TierBadge tier={card.inviteTier} size={24} onDark />
           </span>
           {card.status && <span className="clamp-2" style={{ fontSize: 14, fontWeight: 600, color: "rgba(255,255,255,0.75)" }}>{card.status}</span>}
         </div>
@@ -266,7 +247,7 @@ function DetailHero({ card }: { card: ProfileCard }) {
           {card.rating > 0 ? `${card.rating.toFixed(1)} · ${card.reviewCount}` : t("profile.stats.no_reviews")}
         </span>
         <span aria-label={t("profile.stats.games", gameCount)}>
-          <Gamepad2 size={18} strokeWidth={2.2} />
+          <IconGames size={18} />
           {gameCount}
         </span>
         {card.platforms.length > 0 && (

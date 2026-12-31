@@ -62,6 +62,9 @@ Every client understands the same compact payloads (`shared/src/links.ts`):
 | `c_<chatId without dashes>` | A chat |
 | `l_<link token>` | Account linking |
 | `s_feed`, `s_chats`, `s_profile`, `s_nearby` | A screen |
+| `s_admin` | The admin panel (admins only; others see the feed) |
+| `s_invite` | The Invite sheet (where the invite program is shown) |
+| `r_<invite code>` | Nothing: it names the inviter at sign-in (see "Invite program") |
 
 They travel as `t.me/<bot>[/<app>]?startapp=<payload>`, `vk.com/app<id>#<payload>`, or on the web as `PUBLIC_URL/?startapp=<payload>` and `PUBLIC_URL/u/<uid>`. Telegram bot notifications open `PUBLIC_URL/?startapp=<payload>` through a Mini App button. Universal links (iOS) and App Links (Android) on `PUBLIC_URL` would let the native apps open these too.
 
@@ -243,6 +246,7 @@ Details and errors are in [section 2](#2-authentication).
 | PATCH | `/api/me` | `ProfileUpdate` | `MyProfile` |
 | GET | `/api/me/username-available` | `?username=` | `{ available: boolean }` |
 | POST | `/api/me/avatar` | Raw image | `{ avatarUrl: string }` |
+| POST | `/api/me/avatar/pick` | `{ avatarUrl }` | `{ avatarUrl: string }` |
 | DELETE | `/api/me` | no body | `{ ok: true }` |
 | POST | `/api/me/link-token` | no body | `LinkTokenResponse` |
 | DELETE | `/api/me/identities/:provider` | `telegram` or `vk` | `MyProfile` |
@@ -262,7 +266,7 @@ Every field is optional, so send only what changed. The full profile comes back.
 | Field | Rules |
 | --- | --- |
 | `username` | 3 to 30 letters (any script), digits, `_`, `.` or `-`. A leading `@` is removed. Unique, ignoring case (`409 username_taken`). Cannot be cleared. Otherwise `400 invalid_username` |
-| `avatarUrl` | `null` clears it. Otherwise an http(s) URL or a `/media/...` path, up to 2048 characters. Any other value is saved as `null` without an error |
+| `avatarUrl` | `null` clears it. Otherwise a value `/api/me/avatar/pick` accepts, the user's own upload URL, a photo of a linked Telegram/VK/Steam account, or the value already stored. Anything else gets `400 invalid_avatar` |
 | `status` | String or `null`, trimmed, up to 180 characters (`status_too_long`). Empty becomes `null` |
 | `platforms` | Array of `Platform`. Unknown values are dropped and the order becomes the `PLATFORMS` order |
 | `platformGames` | Object `Platform -> string[]`. Replaces the whole map and rebuilds `games`. Game names: whitespace collapsed, 2 to 80 characters, no control characters, duplicates removed (ignoring case and accents), at most 30 per platform |
@@ -285,6 +289,11 @@ Every field is optional, so send only what changed. The full profile comes back.
 
 **POST /api/me/avatar**
 - Raw image body up to 5 MiB, see [section 5](#5-uploads-and-media). The new avatar is saved to the profile right away and the previous file is deleted.
+
+**POST /api/me/avatar/pick**
+- `avatarUrl` is `preset:<id>` (an original UniShare avatar; ids in `AVATAR_PRESETS`, `shared/src/avatars.ts`) or game art: an https URL on shared.akamai.steamstatic.com, cdn.akamai.steamstatic.com, cdn.cloudflare.steamstatic.com, steamcdn-a.akamaihd.net, media.rawg.io or upload.wikimedia.org, ending in .jpg, .jpeg, .png, .webp or .gif, without credentials or port, up to 2048 characters.
+- Saves `users.avatar_url` and deletes the previous file only when it was the caller's own upload. Clients draw `preset:` avatars themselves.
+- Errors: `400 invalid_avatar`, `429 rate_limited` (30 per 10 minutes).
 
 **DELETE /api/me**
 - Deletes the account with its identities, sessions, swipes, requests, chats, messages, reviews and reports. Media is removed in the background. Chat partners get no realtime event; the chat disappears on their next refresh. This cannot be undone.
@@ -406,7 +415,7 @@ All chat routes answer `404 Chat is unavailable` when the id is not a UUID, you 
 - Limit: 60 requests per minute.
 
 **GET /api/players**
-- Players who own or want this game, online first, at most 50. Titles match when they differ only in case, accents, ™/® or punctuation ("Apex Legends™" = "Apex Legends", "Counter-Strike 2" = "Counter Strike 2"), the same rule search uses to show one card per game. A longer or shorter title ("Hollow Knight: Silksong", "Hollow") is a different game.
+- Players who own or want this game, online first, at most 50. Spellings ("Apex Legends™"), alias-table names ("гта 6", "GTA VI") and store editions ("Grand Theft Auto V Enhanced", "…Skyrim Special Edition") are the same game, the same rule search uses to show one card per game. A different title ("Hollow Knight: Silksong", "Hollow", "Left 4 Dead 2") is a different game.
 - `game` is required: 2 to 80 characters after whitespace is collapsed (`400 game is required`).
 - Limit: 60 requests per minute. Invalid requests count too.
 
@@ -418,7 +427,8 @@ All chat routes answer `404 Chat is unavailable` when the id is not a UUID, you 
 | GET | `/api/games/popular` | | `GameSearchResult[]` |
 | GET | `/api/games/details` | `?name=&steamAppId=&rawgId=` | `GameDetails` |
 
-- **Search:** at most 12 results. The curated catalog comes first, then RAWG (when the server has a key) or Steam plus a built-in list. A `q` shorter than 2 or longer than 80 characters returns `[]`. No rate limit.
+- **Search:** at most 12 results. Case, accents, punctuation, and Roman vs Arabic numerals are ignored. Russian names, slang and abbreviations work ("гта 6", "кс2", "ведьмак"; table in `shared/src/aliases.ts`). The card whose title is exactly what was typed comes first. Then: curated catalog (also matched by the canonical title an alias names), the games the query names (covers within about 1.5 s), RAWG (when the server has a key) or Steam searched by real names, then the built-in list. A sequel the table doesn't have ("fallout 2") is asked for by its series' name and comes before the rest of the series. Add-ons are dropped, exact and prefix matches go first, and store editions show under the table's title. A `q` shorter than 2 or longer than 80 characters returns `[]`. No rate limit.
+- **Covers:** set `game_catalog_overrides.background_image` (enabled row; `name` = canonical title) to give a game without free art a cover in search, profile cards and Popular now.
 - **Ids:** `GameSearchResult.id` is a RAWG id, a Steam app id when `source` is `steam`, a negative id for catalog entries, or `0` in some popular entries. Profiles store games by name, so use the name as the key.
 - **Popular:** at most 24 titles, each with a cover image. Cached on the server.
 - **Details:** `name` is required (2 to 160 characters, `400 name is required`). Pass `steamAppId` or `rawgId` from a `GameTag` when you have them. When nothing is found the answer is still `200`, with `source: "catalog"` and empty fields. Limit: 30 requests per minute.
@@ -453,6 +463,101 @@ Find people who have AirShare open nearby at the same moment.
 - Active, published, unexpired stories, at most 20, highest priority first. Users with `ru`, `uk` or `be` get Russian stories, everyone else English, and everyone gets stories without a language.
 - `symbol` is a glyph name (for example `shield`, `heart`, `sparkles`). `accentHex` is 6 hex digits without `#`. `ctaUrl` can be a deep link payload such as `s_feed` instead of a web URL. `isSeen` turns true after a view.
 - The view call always returns `{ ok: true }`, even for an unknown id.
+
+### Steam library import
+
+Every endpoint answers `503 { code: "steam_not_configured" }` without `STEAM_API_KEY` (then `PublicConfig.steamImport` is `false`). The Steam account appears as `MyProfile.steam`; it is never a sign-in method.
+
+| Method | Path | Body | Response |
+| --- | --- | --- | --- |
+| POST | `/api/steam/connect` | no body | `{ url, expiresAt }` |
+| GET | `/api/steam/callback` | Steam OpenID redirect | HTML page |
+| GET | `/api/steam/library` | | `SteamLibrary` |
+| POST | `/api/steam/resolve` | `{ profile }` | `SteamLibrary` |
+| DELETE | `/api/steam` | | `MyProfile` |
+
+- **Connect:** open `url` (the Steam sign-in page; valid 15 minutes, works once). Steam redirects to the callback, which checks the answer with Steam (`check_authentication`), links the account, sends `profile_updated` over realtime and shows a page naming the UniShare profile that received it. A Steam account linked to another user is refused (409 page) and the requester's current link stays.
+- **Library:** `{ steamId, personaName, avatarUrl, profileUrl, private, gameCount, games: [{ appId, name, playtimeMinutes, lastPlayedAt, coverUrl, portraitUrl }] }`, most played first. `private: true` when the profile hides game details. `409 steam_not_linked`, `502 steam_unavailable`. Cached 10 minutes.
+- **Resolve:** a public profile link (`/profiles/<id>` or `/id/<name>`), SteamID64 or custom URL name, without linking; cached 3 minutes. `400 steam_profile_invalid`, `404 steam_profile_not_found`.
+- The server needs api.steampowered.com, and steamcommunity.com to confirm sign-ins; when the latter is unreachable, the page suggests pasting the profile link.
+
+### Per-platform libraries
+
+Every platform a player uses keeps its own account handle and its own game list (`MyProfile.platformGames[platform]`). Only Steam has an official library API. Xbox works through OpenXBL when `OPENXBL_API_KEY` is set. PlayStation, Nintendo and Epic give third parties no library access, so their lists are filled by hand, from a pasted list or by copying another platform. No endpoint takes a password, a session token or a cookie of those services.
+
+| Method | Path | Body | Response |
+| --- | --- | --- | --- |
+| PUT | `/api/me/platform-accounts/:platform` | `{ handle }` | `MyProfile` |
+| DELETE | `/api/me/platform-accounts/:platform` | | `MyProfile` |
+| PUT | `/api/me/platform-games/:platform` | `{ games }` | `MyProfile` |
+| POST | `/api/me/platform-games/:platform` | `{ games }` | `{ profile, added, skipped }` |
+| POST | `/api/me/platform-games/:platform/copy` | `{ from }` | `{ profile, added, skipped }` |
+| GET | `/api/platforms/:platform/popular` | | `GameSearchResult[]` |
+| GET | `/api/platforms/:platform/search?q=` | | `GameSearchResult[]` |
+| POST | `/api/games/match` | `{ names, platform? }` | `{ items: [{ input, game }] }` |
+| POST | `/api/libraries/xbox/resolve` | `{ gamertag }` | `XboxLibrary` |
+
+`:platform` is a catalog platform name, URL-encoded (`Epic%20Games`); an unknown one answers `404`.
+
+- **Handles.** Platforms with a handle: Steam, Epic Games, Nintendo, PlayStation, Xbox (`404` for PC and Mobile). The server stores the normalized form (`shared/src/libraries.ts`, `normalizePlatformHandle`):
+  - PlayStation: PSN ID, 3 to 16 characters, starts with a letter; letters, digits, `-`, `_`.
+  - Xbox: gamertag, starts with a letter; up to 12 characters with an optional `#1234` suffix, or up to 15 without one.
+  - Nintendo: friend code, twelve digits in any grouping, stored as `SW-1234-5678-9012`.
+  - Epic Games: display name, 3 to 16 characters.
+  - Steam: a profile link, SteamID64 or custom URL name, stored as the id or the name; `url` is the profile page.
+  - `400 invalid_handle` for anything else, `400 content_blocked` when the content rules reject it. One handle per platform; PUT replaces it. Handles are typed by their owner and are not verified (`verified: false`).
+- **Who sees handles.** `MyProfile.platformAccounts` for the owner. `ProfileCard.platformAccounts` only in `GET /api/users/:uid`, and only for the owner and for people who share a chat with them that the owner has not removed (the removal holds until the owner writes in that chat again or matches anew; the other person's messages do not undo it). Only handles of platforms the card lists are shown, and switching a platform off in `PATCH /api/me` deletes its handle. Everyone else, and every list of cards (feed, search, players, chats, requests), gets no handles.
+- **Game lists.** `games` is an array of names or `{ name, coverUrl?, steamAppId?, rawgId? }`. PUT replaces one platform's list and leaves the others alone; POST adds the games the list does not have yet (one game across spellings) and reports how many went in and how many did not fit (30 per platform). A platform that gets games is switched on in `platforms`; `games` and the artwork are kept in step. `PATCH /api/me` with `platformGames` still replaces all lists at once.
+- **Copy** adds the games of the `from` platform's list to `:platform`; `400 invalid_platform` when `from` is missing, unknown or the same platform.
+- **Popular** is the live "popular now" list for Steam and a curated list per platform elsewhere (`POPULAR_BY_PLATFORM`). **Search** is `GET /api/games/search` with the platform's own games first, plus the public store search of Nintendo (eShop) and Xbox (Microsoft Store), cached for 14 days. A store that does not answer only removes its own rows.
+- **Match** takes at most 60 titles (`400 too_many_titles`) and returns, per title, the catalog game it stands for ("гта 5" is Grand Theft Auto V) or `game: null`. It saves nothing.
+- **Xbox import.** `503 xbox_not_configured` without `OPENXBL_API_KEY` (then `PublicConfig.xboxImport` is `false`). Looks up the gamertag through OpenXBL (`xbl.io`) and returns `{ gamertag, private, gameCount, games: [{ titleId, name, coverUrl, lastPlayedAt }] }`, most recently played first. `private: true` when no titles came back (the history is hidden or empty). `404 xbox_gamertag_not_found`, `502 xbox_unavailable`, `429` when the hourly budget of 120 OpenXBL calls is used up, or when the account used its own share of it (6 lookups per hour that reach OpenXBL). Libraries and unknown gamertags are cached an hour, a private history 10 minutes; a cached answer costs no share. It links nothing and does not prove the account belongs to the caller.
+- Limits per user: handles 30 per 10 minutes, list changes 60 per 10 minutes, popular and search 60 per minute together, match 10 per 10 minutes, Xbox lookups 10 per 10 minutes (and 6 per hour that reach OpenXBL).
+
+### Invite program
+
+"Зови своих": one level, no money, no random prizes. Numbers and types are in `shared/src/referrals.ts`, the logic in `server/src/referrals.ts`, tests in `server/test/referrals.test.ts`.
+
+| Method | Path | Body | Response |
+| --- | --- | --- | --- |
+| GET | `/api/me/referrals` | | `ReferralSummary` |
+| PATCH | `/api/me` | `{ showInviteBadge }` | `MyProfile` |
+
+- **Summary:** `{ code, links: { telegram, vk, web }, confirmed, pending, tier, next: { tier, invites, left } | null, boostUntil, boostDaysLeft, showBadge, frozen, invitedBy, friends[] }`. The code (8 characters of `a-z2-9` without `i l o 0 1`) is created on the first call. It is always about the caller: there is no parameter that names another account. 30 calls a minute.
+- **Friends:** newest first, at most 50: `{ id, state: "pending" | "confirmed" | "expired" | "revoked", joinedAt, confirmedAt, user }`. `user` is `{ uid, username, avatarUrl }`, the same as on the friend's public card, and `null` until the friend has a finished profile and whenever the account is deleted or restricted or either side blocked the other (`invitedBy` is then `null` too, and the confirmation event carries no name). Platform names and ids are never returned.
+- **Links:** `t.me/<bot>?startapp=r_<code>`, `vk.com/app<id>#r_<code>` and `PUBLIC_URL/?ref=<code>`. A session of the VK client gets only the VK link.
+- **Picking the code up:** every sign-in endpoint accepts `ref` (a bare code or `r_<code>`). `POST /api/auth/telegram` prefers the signed `start_param` of `initData`. The code only names the inviter; who is invited comes from the signed identity. A referral is created when the code belongs to an active account with a finished profile, and the signing-in account has no finished profile and no referral yet (first link wins). A platform account is counted once, ever: its keyed hash stays in the referral, and deleting an account or unlinking a sign-in method leaves the same hash in `account_tombstones` for 180 days. An unknown or unusable code is ignored; sign-in never fails because of it. When a referral was created, `AuthResponse.invitedBy` is the inviter's `{ uid, username, avatarUrl }`.
+- **Confirmation:** the invited account is active, finished onboarding and either made 5 swipes or was seen at least 20 hours after signing up; within 30 days, otherwise the invite expires. Checked after a swipe, at sign-in, when the inviter opens the summary and every 6 hours.
+- **Reward:** +3 days of `boost_until` for the inviter per confirmed invite, never more than 30 days ahead. Tiers at 1 / 3 / 5 / 10 / 25 confirmed invites (`duo`, `squad`, `stack`, `raid`, `guild`): `ProfileCard.inviteTier` (the count itself is never public; `showInviteBadge: false` hides the badge) and one locked avatar preset per tier (`AVATAR_PRESETS[].unlock`; a locked one answers `403 avatar_locked` in `POST /api/me/avatar/pick` and `PATCH /api/me`). Every new profile starts with 3 days of boost, an invited one with 7. `MyProfile.invites` is `{ confirmed, tier, boostUntil, showBadge }`.
+- **Feed:** a card with an active boost gets 2 ranking points in `GET /api/feed`, the same as being online and less than one shared wanted game (3). It changes the order only: blocks, restricted accounts, past swipes and existing chats are filtered before ranking. Search and player lists ignore it.
+- **Caps:** at most 10 confirmations per inviter in 24 hours and 60 in 30 days; the rest stay pending and confirm later. An inviter with `referrals_frozen` (set in the database by an admin) gets no new referrals or confirmations.
+- **Reversal:** banning or suspending the invited account revokes its invite: the inviter's count and tier follow, 3 boost days are taken back (not below now) and a tier avatar the account no longer qualifies for is cleared. Unbanning restores nothing. A pending invite also ends when the invited account is deleted (`expired`) or its empty profile is merged into another account through account linking (`rejected`). Linking a platform account that was once counted as the profile owner's own invite revokes that invite with its rewards (`revoked`, reason `merged`).
+- **VK:** `REFERRALS_VK` (off by default) decides whether the program exists inside the VK Mini App: without it a VK session gets `404 referrals_unavailable`, sign-ins in VK create no referrals and no VK link is returned to anyone. `PublicConfig.referrals.vk` tells the client. Without it the confirmation notice is not sent through the VK community either. VK's rules allow a bonus when a friend joined by a referral link and did the target action, but ask for approval of incentive campaigns, so turn it on after checking with VK moderation.
+- **Admin:** `AdminOverview.referrals` (`total`, `pending`, `confirmed`, `revoked`, `confirmed24h`, `invited7d`, `boostedNow`, `inviters`) and `AdminUserDetail.referrals` (`code`, `confirmed`, `pending`, `revoked`, `tier`, `boostUntil`, `frozen`, `invitedBy`).
+- **Bot:** `/invite` answers with the personal link and a share button; the inviter gets a bot or VK community message when an invite is confirmed and they are not in the app (same permission as the other notifications). The bot never writes to the invited person.
+
+### Bug reports and the admin panel
+
+| Method | Path | Body or query | Response |
+| --- | --- | --- | --- |
+| POST | `/api/bugs` | `{ text, context?, screenshot? }` | `{ ok, id }` |
+| GET | `/api/admin/overview` | | `AdminOverview` |
+| GET | `/api/admin/reports` | `?state=open\|resolved\|rejected\|all&offset=` | `{ items, nextOffset }` |
+| GET / POST | `/api/admin/reports/:id` | `{ action: resolve\|reject\|reopen, note?, ban?: { state, reason } }` | item |
+| GET | `/api/admin/bugs` | `?state=&offset=` | `{ items, nextOffset }` |
+| GET / POST | `/api/admin/bugs/:id` | `{ state, note? }` | item |
+| GET | `/api/admin/users` | `?q=&filter=all\|restricted\|admins&offset=` | `{ items, nextOffset }` |
+| GET | `/api/admin/users/:uid` | | `AdminUserDetail` |
+| POST | `/api/admin/users/:uid/ban` | `{ state: banned\|suspended, reason }` | `AdminUserDetail` |
+| POST | `/api/admin/users/:uid/unban` | no body | `AdminUserDetail` |
+| POST | `/api/admin/users/:uid/admin` | `{ isAdmin }` | `AdminUserDetail` |
+| GET | `/api/admin/actions` | `?offset=` | `{ items, nextOffset }` |
+
+- **Bug reports:** any signed-in user; text 5–2000 characters; context keys client, platform, appVersion, url (origin and path only), userAgent, screen, language, theme, timezone; screenshot a JPEG/PNG/WebP data URL up to 3 MB. 5 per hour. Codes `invalid_text`, `unsupported_image`, `image_too_large`, `rate_limited`. Screenshots are served at `/api/media/bugs/<id>.<ext>?exp&sig`, and only the admin API hands out those links.
+- **Admin routes** require `users.is_admin` (`403 forbidden`). Becoming admin: send `/admin <ADMIN_CLAIM_CODE>` to the bot from the Telegram account linked to your profile; each code value works once.
+- **Bans** sign the user out everywhere, close their realtime sockets (close code 4003) and their other open reports. Signing in again answers `403 account_suspended`. Codes: `cannot_ban_self`, `cannot_ban_admin`, `last_admin`, `already_restricted` (409), `report_handled` (409), `bug_handled` (409), `reason_required`.
+- **Telegram:** admins with a Telegram identity get a message about each new report and bug report. Report messages carry Ban / Reject buttons, which go through the same checks and the audit log; they are only sent when `TELEGRAM_WEBHOOK_SECRET` is set.
+- Every admin action is in `GET /api/admin/actions` and the `admin_actions` table. For DataGrip, migration 004 adds the views `admin_overview`, `admin_report_inbox`, `admin_bug_inbox` and `admin_restricted_users`.
 
 ### Reports, blocks and reviews
 
@@ -510,7 +615,7 @@ Server-to-server only: clients never call these.
 | POST | `/telegram/webhook` | Telegram Bot API | Header `X-Telegram-Bot-Api-Secret-Token` must equal `TELEGRAM_WEBHOOK_SECRET`, only when that is set. Mounted only when `TELEGRAM_BOT_TOKEN` is set and `TELEGRAM_BOT_MODE=webhook` (the production default) |
 | POST | `/vk/callback` | VK Callback API | `secret` must equal `VK_CALLBACK_SECRET` and `group_id` must equal `VK_GROUP_ID`, each when set. Replies in plain text: the confirmation string, `ok`, or `403 forbidden` |
 
-- `TELEGRAM_WEBHOOK_SECRET` is optional, also in production. Without it the Telegram webhook accepts every request. With it, a missing or wrong header gets `401` with the plain body `secret token is wrong`.
+- `TELEGRAM_WEBHOOK_SECRET` is optional, but without it the webhook accepts every request, so the Ban / Reject buttons under admin notifications are not sent and presses are refused; the server logs a warning at startup. With it, a missing or wrong header gets `401` with the plain body `secret token is wrong`.
 - The bot handles `/start` (with a deep link payload), `/feed`, `/chats`, `/profile`, `/nearby`, `/help`, `/privacy` and `/support`, and tracks whether it may message the user.
 - The VK callback handles `confirmation`, `message_allow` and `message_deny` (whether the community may message the user).
 
@@ -554,6 +659,7 @@ wss://<host>/api/ws?token=<session token, URL-encoded>
 | `request` | `{ request: LikeRequestItem }` | The liked user | A like that is not a match |
 | `match` | `{ chatId, partner: ProfileCard }` | The user who liked first | A mutual like, by swipe or accept. The user who completes the match gets the HTTP response and a `chat` event instead |
 | `typing` | `{ chatId, uid }` | The partner | A `typing` command. There is no "stopped typing" event: hide the indicator after a few seconds (the web client uses 3.5 s) or when a message arrives |
+| `referral` | `{ friend, confirmed, tier, tierReached, boostUntil }` | The inviter | An invite was confirmed (`friend` is `{ uid, username, avatarUrl }`) |
 | `presence` | `{ uid, isOnline }` | Nobody | Declared in the type but never sent. Read `isOnline` and `lastSeen` from `ProfileCard` |
 
 ### Presence and notifications
@@ -609,6 +715,12 @@ All limits are per user. A hit returns `429` with `code: "rate_limited"`. There 
 | `GET /api/players` | 60 per minute | Memory |
 | `GET /api/games/details` | 30 per minute | Memory |
 | AirShare at a new place | 10 per 10 minutes | Memory |
+| Platform handles (`/api/me/platform-accounts`) | 30 per 10 minutes | Memory |
+| Platform game lists (`/api/me/platform-games`) | 60 per 10 minutes | Memory |
+| `GET /api/platforms/:platform/popular` and `/search` | 60 per minute together | Memory |
+| `POST /api/games/match` | 10 per 10 minutes | Memory |
+| `POST /api/libraries/xbox/resolve` | 10 per 10 minutes | Memory |
+| `GET /api/me/referrals` | 30 per minute | Memory |
 
 - Database limits count stored rows, so they hold across server processes and restarts. Memory limits are per server process and reset on restart.
 - Not rate limited: sign-in, uploads, blocks, link tokens, `GET /api/games/search`, `GET /api/games/popular`, reads (feed, chats, messages, requests) and WebSocket commands.
@@ -648,3 +760,118 @@ All limits are per user. A hit returns `429` with `code: "rate_limited"`. There 
 | `GET /api/games/search` | 12 |
 | `GET /api/games/popular` | 24 |
 | `POST /api/airshare/ping` | 20 |
+
+## 7. Security update (linking, sessions, limits, headers)
+
+This section describes the server after the security pass. Where it disagrees with sections 1 to 6, this section is right.
+
+### Account linking is confirmed, never silent
+A link token is no longer applied during sign-in. The sign-in routes still accept a `linkToken` field from old clients and ignore it: the person is signed in to their own account, and `AuthResponse.linked` is not set by sign-in any more.
+
+The flow now:
+
+1. The signed-in owner calls `POST /api/me/link-token` (unchanged response). The owner must have finished onboarding, otherwise `400 finish_profile_first`.
+2. The other person opens `telegramUrl` / `vkUrl`. The client signs in **without** the token, as usual, and keeps the `l_<token>` payload.
+3. The client calls `GET /api/link/preview?token=<token>` with its own session and shows a confirmation dialog with the result (`LinkPreview` in `shared/src/types.ts`):
+   ```ts
+   {
+     owner: { username: string; avatarUrl: string | null; providers: ("telegram" | "vk")[] };
+     provider: "telegram" | "vk" | null;   // the sign-in method of this session that would be attached
+     identityName: string | null;          // "@name" or display name of the current platform account
+     canLink: boolean;
+     reason: "same_account" | "provider_already_linked" | "profile_in_use" | "no_identity" | null;
+     expiresAt: string;
+   }
+   ```
+   The preview does not use the token up. `400 link_expired` when the token is unknown, used or older than 15 minutes.
+4. Only when the person taps "Link" the client calls `POST /api/link/confirm` with `{ "token": string }`. The response is a normal `AuthResponse` with `linked: "telegram" | "vk"`: a new session for the owner's account. The client replaces its token with it (the old session is gone together with the empty account). The owner's open clients get a `profile_updated` realtime event.
+
+When a merge may happen (all must hold, checked again inside the confirm transaction):
+- the token is valid and its owner's account is active and has finished onboarding;
+- the caller's session was created through Telegram or VK (dev sessions too, on dev servers), and the owner's account has no other account of that platform;
+- the caller's account is empty: onboarding not finished, no username, not an admin, no linked Steam, no second sign-in method, no chats, messages, likes, swipes, reviews, reports or blocks. This is decided from the data, not from a flag the client can set;
+- both accounts are active. A suspended or banned account cannot sign in, so it can never be merged or deleted this way.
+
+Errors of `POST /api/link/confirm`:
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 400 | `link_expired` | Unknown, used or expired token |
+| 400 | `no_identity` | The session has no Telegram or VK identity to attach |
+| 409 | `same_account` | The token belongs to the caller's own account |
+| 409 | `identity_taken` | The caller's account already has a profile or data (delete that account first) |
+| 409 | `provider_already_linked` | The owner's account already has another account of this platform |
+| 403 | `forbidden` | The owner's account is suspended or banned |
+
+A failed confirm leaves the token valid. Both routes are limited to 20 calls per 10 minutes per account.
+
+`PATCH /api/me` no longer accepts `onboardingComplete: false`: the flag only moves from false to true.
+
+### Sessions and sign-out
+- Each session records the sign-in method that created it (`telegram`, `vk` or `dev`, with the platform user id).
+- **Absolute lifetime:** besides the sliding `SESSION_DAYS`, a session ends `SESSION_MAX_DAYS` (default 180) after it was created, however often it is used. Telegram and VK clients sign in on every launch and never notice. A native app must be ready for `401` and sign in again.
+- An account keeps its 30 most recently used sessions; older ones are dropped at the next sign-in.
+- `POST /api/auth/logout` also closes the WebSocket opened with that token.
+- `POST /api/auth/logout-all` with `{}` ends every other session of the account and returns `{ "ok": true, "revoked": number }`. With `{ "everywhere": true }` it ends the current one as well. Pending link tokens are deleted.
+- `DELETE /api/me/identities/:provider` now ends the sessions created through that sign-in method (and sessions older than this update, which do not say how they were created). The session that made the call stays signed in. Pending link tokens are deleted.
+- Sign-in routes are limited to 120 calls per minute per client address and accept bodies up to 32 KiB.
+
+### VK sign-in
+- `vk_ts` is required and must be at most `VK_LAUNCH_MAX_AGE` seconds old (default 86400, `0` turns the check off). A `vk_ts` more than five minutes in the future is refused.
+- `user` is still optional and still unverified, so the server treats it as untrusted: `photoUrl` is kept only when it is an https URL on a VK CDN host (`shared/src/image-hosts.ts`, `VK_AVATAR_HOSTS`), `screenName` only when it matches `[A-Za-z0-9_.]{2,32}`, and names are cut to 60 characters with control characters and angle brackets removed.
+
+### Realtime
+- Close codes: `4001` the session ended (logout, unlink, sign out everywhere, expiry): sign in again before reconnecting. `4003` the account is suspended or banned. `1008` the client sent far too many frames.
+- A refused connection answers `401` (no valid session), `429` (the account already has 8 open sockets) or `503` (the server is at its socket limit).
+- A socket may send 40 frames per 10 seconds; frames beyond that are ignored, and at 400 the socket is closed. `typing` is relayed at most once per chat every 2 seconds per socket, so sending it on every keystroke is harmless but pointless.
+- Open sockets are checked against the sessions table once a minute.
+
+### Uploads
+- `POST /api/chats/:id/images` and `POST /api/me/avatar` check the session and the rate limit before the body is read: a request without a valid token gets `401` without uploading anything.
+- Chat photos: 20 per 10 minutes and 200 per day per account, 200 MB per day, and at most 10 photos uploaded but not sent yet. Over any of these: `429 rate_limited`.
+- A photo becomes permanent when a message with its `imageUrl` is sent. A photo that is not sent within an hour is deleted, and its URL then answers `404`. Upload right before sending.
+- `imageUrl` in `POST /api/chats/:id/messages` must be a path of that chat's own photos (`/api/media/chats/<chatId>/<file>.jpg|png|webp`); anything else is ignored.
+- Avatars: 10 uploads per hour.
+- `507 storage_full` when the server's disk has less than `UPLOADS_MIN_FREE_MB` free (local storage only).
+- Any request body above 16 KiB (or sent with chunked encoding) on an `/api/` route other than sign-in is read only for a signed-in caller; otherwise the answer is `401` before the body is read. A request has 60 seconds to arrive in full.
+
+### Rate limits
+The per-account write limits of section 6 are unchanged in size, but they are now taken in memory before the database is touched, so parallel requests cannot exceed them. New limits: `POST /api/requests/:id/accept` 60 per minute, `POST /api/blocks` 30 per minute, link preview and confirm 20 per 10 minutes. A report about an unknown profile no longer uses up a report slot.
+
+### Reviews and blocks
+- `POST /api/reviews` needs a chat between the two people in which both have written at least one message (the same condition as `ChatDetails.canReview`): otherwise `400 review_needs_conversation`. After either side blocked the other: `404`.
+- `POST /api/blocks` with an id that is not a UUID answers `400`, with an unknown id `404`.
+- A foreign key to a missing row answers `404 not_found`, and a NUL character in text `400 invalid_value`, instead of `500`.
+
+### Images on profiles
+- `gameMetadata[].coverUrl` is kept only when it is an https URL on one of the art hosts in `shared/src/image-hosts.ts` (`GAME_ART_HOSTS`: Steam, RAWG, Wikimedia, IGDB, Microsoft, Nintendo, Epic, PlayStation, App Store, Google Play). Any other value is stored as `null`, and the server then looks the cover up itself.
+- The same check runs when profiles are read: `ProfileCard.games[].coverUrl`, `MyProfile.gameMetadata` and every `avatarUrl` are `null` when the stored value is not on an allowed host (presets, this server's `/media/avatars/...`, the configured bucket, game art, or a Telegram, VK or Steam avatar CDN).
+- To support another store, add its image host to `GAME_ART_HOSTS`. The Content-Security-Policy picks it up from the same list.
+
+### Moderation
+`PATCH /api/me` runs the content rules on new entries of `skills`, `platformGames` and `wantedGames` (game names) and on subscription `name` and `planName`, in addition to `username`, `status` and `skillsDescription`. Entries the profile already had are not checked again. A match answers `400 content_blocked` and nothing is saved.
+
+### Response headers
+- Every response: `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+- `/api/*` responses have `Cache-Control: no-store` unless the route sets its own (chat photos and bug screenshots do).
+- Pages (`text/html`) carry the Content-Security-Policy. `frame-ancestors` (this site, Telegram Web, vk.com, vk.ru and their subdomains) is enforced; the rest is sent as `Content-Security-Policy-Report-Only` until `CSP_MODE=enforce`. Other responses carry `default-src 'none'; frame-ancestors 'none'`. `X-Frame-Options` is never sent.
+- `POST /api/csp-report` takes browser violation reports (`application/csp-report` or `application/reports+json`), answers `204` and needs no session.
+- Native apps can ignore all of this.
+
+### Health, static files, webhooks
+- `GET /health` returns only `{ "ok": true }`. The former details are in `GET /api/admin/health` (admin session): `telegram` (mode, configured, route, error, checkedAt, webhookSecretConfigured), `realtime` (`sockets`, `users`), `uploadsFreeBytes`, `csp` (`mode`, `violations`), and with `?probe=1[&ips=a,b]` the outbound probe (at most 4 per minute, one at a time).
+- A path that looks like a file (`/assets/...`, `/fonts/...`, `/icons/...`, anything with an extension) and does not exist answers `404` as plain text. Only extensionless paths fall back to the app page.
+- `/assets/*` is cached for a year (content-hashed names), icons, the logo and fonts for a day, `sw.js` and the manifest are revalidated.
+- `POST /vk/callback` answers `404` until `VK_GROUP_ID` is set, checks `group_id`, answers the `confirmation` request, and accepts `message_allow` / `message_deny` only with the right `secret` (`VK_CALLBACK_SECRET`): otherwise `403`.
+- `POST /telegram/webhook` always requires the `X-Telegram-Bot-Api-Secret-Token` header. Without `TELEGRAM_WEBHOOK_SECRET` the server derives the secret from `SESSION_SECRET` and registers the webhook with it.
+
+### New settings
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `SESSION_MAX_DAYS` | `180` | Absolute lifetime of a session |
+| `VK_LAUNCH_MAX_AGE` | `86400` | Seconds a signed VK launch string stays valid |
+| `CSP_MODE` | `report` | `report`, `enforce` or `off` (see `docs/SECURITY.md`) |
+| `CSP_FRAME_ANCESTORS` | empty | Extra origins allowed to embed the app |
+| `CSP_IMG_SRC` | empty | Extra image origins for the policy |
+| `UPLOADS_MIN_FREE_MB` | `500` | Uploads stop below this much free disk space (`0` turns the check off) |

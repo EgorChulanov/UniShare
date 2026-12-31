@@ -1,4 +1,7 @@
 // Linked sign-in accounts: one UniShare profile in Telegram, VK and the browser.
+// Inside the VK client the sheet only lists and unlinks: VK's rule 4.1.8 forbids sending people
+// to the versions of the app outside VK, so no link to Telegram is made there. Linking still
+// works from the other side: a link created in Telegram opens VK and asks for confirmation.
 import { Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import type { LinkTokenResponse } from "@unishare/shared";
@@ -6,10 +9,10 @@ import { useApp } from "../app/store";
 import { api } from "../lib/api";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { PROVIDER_COLORS, ProviderIcon, Sheet, Spinner, copyText } from "../components/ui";
+import { GlassButton, GlassIconButton, PROVIDER_COLORS, ProviderIcon, Sheet, Spinner, copyText } from "../components/ui";
 
 type Provider = "telegram" | "vk";
-const NAMES: Record<Provider, string> = { telegram: "Telegram", vk: "ВКонтакте" };
+const insideVk = platform.kind === "vk";
 
 export function LinkAccountsSheet() {
   const t = useT();
@@ -52,7 +55,7 @@ export function LinkAccountsSheet() {
       const fresh = await api.me();
       setProfile(fresh);
       if (link && fresh.identities.some((identity) => identity.provider === link.provider)) {
-        toast(t("profile.link.done", NAMES[link.provider]), "success");
+        toast(t("profile.link.done", t(`link.provider.${link.provider}`)), "success");
         setLink(null);
       }
     } catch (error) {
@@ -68,34 +71,58 @@ export function LinkAccountsSheet() {
     <Sheet
       title={t("profile.linked")}
       lead={
-        <button className="icon-circle" onClick={() => void refresh()} aria-label={t("feed.refresh")}>
-          {busy === "refresh" ? <Spinner size={14} /> : <RefreshCw size={15} strokeWidth={2.6} />}
-        </button>
+        <GlassIconButton icon={busy === "refresh" ? <Spinner size={16} /> : <RefreshCw strokeWidth={2.6} />} onClick={() => void refresh()} aria-label={t("feed.refresh")} />
       }
     >
       <div className="container form">
         <div className="group" style={{ marginTop: 20 }}>
           {(["telegram", "vk"] as const).map((provider) => {
             const identity = profile.identities.find((item) => item.provider === provider);
+            if (insideVk && !identity) return null;
             return (
               <div key={provider} className="group-row with-icon">
                 <span className="platform-badge" style={{ width: 30, height: 30, background: PROVIDER_COLORS[provider], color: "#fff", borderRadius: 8 }}>
                   <ProviderIcon provider={provider} size={17} />
                 </span>
                 <div className="grow col" style={{ minWidth: 0 }}>
-                  <span>{NAMES[provider]}</span>
-                  <span className="secondary ellipsis" style={{ fontSize: 13 }}>
-                    {identity ? (identity.username ? (provider === "telegram" ? `@${identity.username}` : identity.username) : identity.displayName ?? t("profile.connected")) : "—"}
-                  </span>
+                  <span className="ellipsis">{t(`link.provider.${provider}`)}</span>
+                  {identity && (
+                    <span className="secondary ellipsis" style={{ fontSize: 13 }}>
+                      {identity.username ? (provider === "telegram" ? `@${identity.username}` : identity.username) : identity.displayName ?? t("profile.connected")}
+                    </span>
+                  )}
                 </div>
                 {identity ? (
-                  <button className="btn-plain" style={{ color: "var(--red)", padding: 0, fontSize: 15 }} onClick={() => void unlink(provider)} disabled={busy === `unlink-${provider}`}>
-                    {busy === `unlink-${provider}` ? <Spinner size={14} /> : t("profile.unlink")}
-                  </button>
+                  // Not for the only sign-in method, and not for the account this launch came through:
+                  // the next request would sign in again and start an empty profile for it.
+                  profile.identities.length > 1 && platform.kind !== provider && (
+                  <GlassButton
+                    small
+                    destructive
+                    className="gs-busy"
+                    data-busy={busy === `unlink-${provider}` || undefined}
+                    onClick={() => void unlink(provider)}
+                    disabled={busy === `unlink-${provider}`}
+                  >
+                    {t("profile.unlink")}
+                    {busy === `unlink-${provider}` && <Spinner size={14} />}
+                  </GlassButton>
+                  )
                 ) : (
-                  <button className="btn-plain" style={{ padding: 0, fontSize: 15 }} onClick={() => void createLink(provider)} disabled={!available[provider] || busy === provider}>
-                    {busy === provider ? <Spinner size={14} /> : t(provider === "telegram" ? "profile.link.telegram" : "profile.link.vk")}
-                  </button>
+                  // The row already names the provider: the capsule says only "Link" (the full phrase stays
+                  // its accessible name), so it fits beside "ВКонтакте" on a 320px phone.
+                  <GlassButton
+                    small
+                    accent
+                    className="gs-busy"
+                    data-busy={busy === provider || undefined}
+                    aria-label={t(provider === "telegram" ? "profile.link.telegram" : "profile.link.vk")}
+                    onClick={() => void createLink(provider)}
+                    disabled={!available[provider] || busy === provider}
+                  >
+                    {t("profile.link.short")}
+                    {busy === provider && <Spinner size={14} />}
+                  </GlassButton>
                 )}
               </div>
             );
@@ -111,7 +138,7 @@ export function LinkAccountsSheet() {
                   <ExternalLink size={19} />
                 </span>
                 <span className="grow" style={{ color: "var(--accent-text)" }}>
-                  {NAMES[link.provider]}
+                  {t(`link.provider.${link.provider}`)}
                 </span>
               </button>
               <button className="group-row with-icon" onClick={() => void copyText(url).then((ok) => (ok ? toast(t("common.copied"), "success") : toast(t("error.generic"), "error")))}>
@@ -123,7 +150,9 @@ export function LinkAccountsSheet() {
                 </span>
               </button>
             </div>
-            <div className="group-footer">{t("profile.link.open")}</div>
+            <div className="group-footer">
+              {t("profile.link.open")} {t("link.warning")}
+            </div>
           </>
         )}
       </div>

@@ -1,0 +1,46 @@
+/* VK Mini App only. platform.ts puts data-platform="vk" on <html>, and data-vk-capsule in the VK
+   apps for Android and iOS, where VK draws its own menu and close buttons over the app. */
+
+/* Safe areas. VK reports them through VKWebAppUpdateConfig (insets) rather than env(); the bottom
+   one also carries the part of the on-screen keyboard that still covers the page, so input bars
+   and sheet footers rise above it. */
+html[data-platform="vk"] {
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--vk-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--vk-inset-bottom, 0px));
+  /* What VK's buttons take of the top right corner: width from the right edge and height below
+     the safe area. Zero where VK shows nothing over the app (vk.com, m.vk.com). */
+  --host-controls-w: 0px;
+  --host-controls-h: 0px;
+}
+
+/* The capsule is about 88×32 and sits 8px from the top and right edges (VKUI keeps 90px for it). */
+html[data-vk-capsule] {
+  --host-controls-w: 96px;
+  --host-controls-h: 44px;
+}
+
+/* Tab screens start below the capsule: the stories row, the first chat and the search field
+   would otherwise slide under it and take its taps. */
+html[data-vk-capsule] .screen { padding-top: calc(var(--safe-top) + 8px + var(--host-controls-h)); }
+html[data-vk-capsule] .split { padding-top: calc(var(--safe-top) + var(--host-controls-h)) !important; }
+
+/* My Profile: the hero still reaches the top edge, and the Settings gear moves to the free left corner. */
+html[data-vk-capsule] .profile-hero { margin-top: calc(-1 * (var(--safe-top) + 8px + var(--host-controls-h))); }
+html[data-vk-capsule] .lg-button.gp-hero-gear { right: auto; left: max(16px, calc((100% - var(--content-max)) / 2)); }
+
+/* Sheets stop under the capsule, so their close button is never behind it. */
+@media (max-width: 759px) {
+  html[data-vk-capsule] .sheet:not(.fullscreen):not(.medium) { top: calc(var(--safe-top) + 6px + var(--host-controls-h)); }
+}
+
+/* Full-height screens share the top row with the capsule: their own buttons end to the left of it. */
+html[data-vk-capsule] .sheet.fullscreen .nav-bar,
+html[data-vk-capsule] .pushed .chat-nav:not(.embedded) { padding-right: calc(12px + var(--host-controls-w)); }
+html[data-vk-capsule] .pushed .nav-header:not(.chat-nav):not(.embedded) { padding-right: calc(8px + var(--host-controls-w)); }
+
+/* Stories: the progress bars and the close button go below the capsule. */
+html[data-vk-capsule] .story-inner { padding-top: calc(var(--safe-top) + 8px + var(--host-controls-h)); }
+
+/* Onboarding progress and toasts are not buttons, but half of them would be hidden. */
+html[data-vk-capsule] .progress-caps { margin-top: var(--host-controls-h); }
+html[data-vk-capsule] .toast-wrap { top: calc(var(--safe-top) + 10px + var(--host-controls-h)); }

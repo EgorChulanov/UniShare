@@ -1,0 +1,123 @@
+/* Liquid Glass: My Profile, edit profile, pickers, onboarding, sign-in. The controls come from
+   components/ui.tsx (glisse, sized in liquid.css); this file places them in ProfileScreen,
+   EditProfileSheet, SkillsSheet, Onboarding, Landing, AvatarPickerSheet, SteamImportSheet and
+   GamePicker. Cover tiles, the profile card, grids, list rows and the platform tabs keep their own
+   material: they are the content, and glass is for the controls over it. */
+
+/* Glass with nothing to bend: a filled (opaque) button, or glass on a flat colour (a sheet's
+   background, the Steam toolbar). Its backdrop filter changes no pixel there (checked with a pixel
+   diff), yet Chromium redraws it, an SVG filter, on every frame anything on screen moves: scrolling
+   the edit sheet ran at 96ms a frame with it and 25ms without (headless, 4x CPU slowdown). The tint,
+   the lit rim, the press and the lenses stay. */
+.lg-glass.gp-flat,
+.steam-toolbar .lg-glass:not(.lg-tab-lens) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Glass over art or the violet hero: there the frost and the colour it lifts show, the bend does not
+   (a pixel diff against full refraction found no change past 6% at 2x), so it keeps glisse's frost
+   and saturation without the SVG displacement, as lite glass does (liquid.css). Under an open sheet
+   the hero's glass sits behind the dimmed backdrop and needs no filter at all. */
+.lg-glass.gp-frost { --lg-filter: saturate(1.5) !important; }
+body:has(.sheet) .profile-hero .lg-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Cancel and the like: the secondary grey of the mockups (Save is violet), as in the other sheets
+   (glass-sheets.css): --text-2 is 3.6:1 on the light glass, too pale for 15px text, so 0.8 there. */
+.lg-button.g-btn.gp-secondary { color: rgb(60 58 76 / 0.8); }
+:root[data-theme="dark"] .lg-button.g-btn.gp-secondary { color: var(--text-2); }
+
+/* A capsule busy with a request keeps its size (glass of a new size costs a new SVG filter, and the
+   header would jump): the label goes clear under a centred spinner, at full strength. */
+.lg-button.gp-busy[data-busy] { color: transparent; opacity: 1; }
+.lg-button.gp-busy > .spinner { position: absolute; inset: 0; margin: auto; }
+/* The spinner on a filled button: white, as its label. */
+.lg-button[data-variant="filled"] .spinner { border-color: rgb(255 255 255 / 0.3); border-top-color: #fff; }
+
+/* glisse's field and lit rim in CSS, for text fields and the like on a flat colour. There glisse's
+   glass would bend nothing, yet on Chromium it still draws a refraction map and an SVG filter for
+   each new size; so the text fields beside the glass buttons take its tint, hairline edge and rim
+   (light on the top and left edges and on the bottom and right, dim at the other two corners). */
+.gp-glass {
+  background: var(--lg-glass);
+  box-shadow:
+    inset 1px 1px 0 rgb(255 255 255 / var(--lg-rim-shine, 0.13)),
+    inset -1px -1px 0 rgb(255 255 255 / var(--lg-rim-shine, 0.13)),
+    inset 0 0 0 0.5px var(--lg-edge),
+    0 1px 3px var(--lg-drop);
+  transition: background-color 0.2s ease;
+}
+.gp-glass:focus-within { background: var(--lg-glass-active); }
+/* A capsule as tall as the calls to action under it (54px, gp-cta). */
+.field.gp-field { min-height: 54px; padding: 0 20px; border: 0; border-radius: 27px; }
+.field.gp-field > svg { flex-shrink: 0; }
+/* With a round button inside (onboarding's skill "+"), concentric with the capsule. */
+.field.gp-field.with-action { padding-right: 9px; }
+/* A clear button inside such a field: glisse's own (.lg-input-clear), with a 44px hit area. */
+.gp-field .lg-input-clear { position: relative; }
+.gp-field .lg-input-clear::before { content: ""; position: absolute; inset: -6px; }
+/* The skills sheet's own-skill field beside its 40px "+". */
+.plain-input.gp-glass { height: 44px; padding: 0 18px; border-radius: 22px; font-size: 16px; }
+
+/* WebKit draws a type="search" input as a native search field (its own rounding and decoration
+   padding); glisse hides only the cancel button. As the search screen does (glass-nav.css). */
+
+/* ── My Profile hero (ProfileScreen) ── */
+
+/* On the violet hero the controls take the dark glass (data-theme="dark" on each) frosted white,
+   as in the store screenshots. */
+.profile-hero .lg-button:not([data-variant]) { --lg-glass: rgb(255 255 255 / 0.16); --lg-glass-active: rgb(255 255 255 / 0.26); --lg-edge: rgb(255 255 255 / 0.22); }
+.lg-button.gp-hero-gear { position: absolute; z-index: 1; top: calc(var(--safe-top) + 12px); right: max(16px, calc((100% - var(--content-max)) / 2)); }
+.lg-button.g-btn.gp-hero-edit { align-self: flex-start; margin-top: 4px; }
+.lg-button.g-btn.gp-hero-edit > svg { width: 14px; height: 14px; }
+/* 320px phones: "Редактировать" (156px) ran past the hero's column at 300px; 13px fits it with room. */
+@media (max-width: 350px) {
+  .lg-button.g-btn.small.gp-hero-edit { padding: 0 11px; gap: 6px; font-size: 13px; }
+}
+.lg-button.g-btn.gp-card-switch > svg { width: 15px; height: 15px; }
+
+/* The camera badge on an avatar's corner, ringed in the colour behind the avatar. Also on the edit
+   sheet and the avatar step of onboarding, beside the photo's own button (.gp-pic holds both). */
+.gp-pic { position: relative; display: inline-flex; flex-shrink: 0; }
+.lg-button.lg-glass.gp-camera { position: absolute; right: -4px; bottom: -2px; box-shadow: 0 0 0 3px var(--sheet-bg), 0 4px 10px rgb(20 10 60 / 0.3); }
+.profile-avatar .lg-button.lg-glass.gp-camera { right: -2px; bottom: -2px; box-shadow: 0 0 0 3px #3f3866, 0 4px 10px rgb(0 0 0 / 0.3); }
+.lg-button.lg-glass.gp-camera.large { right: 6px; bottom: 6px; box-shadow: 0 0 0 3px var(--bg), 0 4px 10px rgb(20 10 60 / 0.3); }
+
+/* ── Edit profile (EditProfileSheet) ── */
+
+/* Subscription editor: "Remove" as a full-width capsule under the form. */
+.gp-form-action { display: flex; margin: 34px 16px 0; }
+.lg-button.g-btn.gp-wide { width: 100%; height: 50px; border-radius: 25px; }
+
+/* ── Game picker (GamePicker: edit sheet and onboarding) ── */
+
+/* A search field with a spinner over the right end of its text while a search runs. */
+.gp-search { position: relative; display: flex; }
+.gp-search[data-busy] .lg-input input { padding-right: 24px; }
+.gp-search-spin { position: absolute; top: 50%; right: 52px; display: flex; transform: translateY(-50%); pointer-events: none; }
+
+/* Remove on a picked game's cover (and on a portfolio photo): a small circle of dark glass. */
+.lg-button.gp-remove { position: absolute; z-index: 1; top: 6px; right: 6px; color: #fff; }
+
+/* ── Calls to action: Next / Save / Back, the sign-in buttons, Steam ── */
+
+.lg-button.g-btn.gp-cta { width: 100%; min-width: 0; flex: 1 1 auto; height: 54px; padding: 0 20px; border-radius: 27px; font-size: 16px; }
+.lg-button.g-btn.gp-cta > svg { width: 19px; height: 19px; }
+/* Onboarding's games step has Back, Next and Skip in one row: Skip stays compact so Next, the main
+   action, keeps the room (about 100px on a 320px phone). */
+.lg-button.g-btn.gp-skip { flex: 0 0 auto; width: auto; padding: 0 12px; font-size: 14px; }
+@media (max-width: 360px) {
+  .onboarding-nav:has(.gp-skip) { gap: 8px; }
+}
+.gp-steam-signin { display: flex; }
+/* Onboarding's avatar step: "Choose an avatar" under the photo. */
+.lg-button.g-btn.gp-choose { height: 50px; padding: 0 24px; border-radius: 25px; font-size: 15px; }
+.lg-button.g-btn.gp-choose > svg { width: 18px; height: 18px; }
+
+/* ── Onboarding's skills and the Steam sheet's small buttons ── */
+
+/* The remove on each skill chip: a little glass circle, like the remove on a picked game. */
+.chip.gp-chip { padding-right: 5px; gap: 8px; }
+.lg-button.g-icon-btn.gp-chip-x { color: var(--text-2); }
+/* Steam: the privacy link under the note and the selection's own button in the toolbar. */
+.lg-button.g-btn.small.gp-note-link { margin-top: 10px; }
+.steam-count .lg-button.g-btn.small { margin: -4px 0; }
+
+/* The Steam privacy note's link capsule wraps inside its column on 320px phones. */
+.lg-button.g-btn.small.gp-note-link { max-width: 100%; height: auto; min-height: 36px; padding-block: 8px; white-space: normal; text-align: start; }

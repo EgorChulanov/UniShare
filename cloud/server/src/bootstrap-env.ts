@@ -4,6 +4,41 @@
 
 const METADATA_URL = "http://169.254.169.254/computeMetadata/v1/instance/attributes/unishare-env";
 
+/**
+ * Settings the metadata channel may never change. They decide how far the server trusts
+ * everything else (production checks, the development login, which database it talks to,
+ * the key behind sessions and signed media links), or they steer the Node process itself.
+ * These come only from the VM's own .env / compose file.
+ */
+const LOCAL_ONLY = new Set([
+  "NODE_ENV",
+  "NODE_OPTIONS",
+  "NODE_PATH",
+  "NODE_EXTRA_CA_CERTS",
+  "NODE_TLS_REJECT_UNAUTHORIZED",
+  "DEV_AUTH",
+  "SESSION_SECRET",
+  "DATABASE_URL",
+  "DATABASE_SSL",
+  "POSTGRES_PASSWORD",
+  "PORT",
+  "HOST",
+  "REMOTE_ENV",
+  "WEB_DIST_DIR",
+  "MIGRATIONS_DIR",
+  "STORAGE_LOCAL_DIR",
+  "BACKUPS_DIR",
+  "PATH",
+  "HOME",
+  "LD_PRELOAD",
+  "LD_LIBRARY_PATH",
+]);
+
+/** True when a metadata line may set this variable. */
+export function remoteEnvAllowed(key: string): boolean {
+  return !LOCAL_ONLY.has(key) && !key.startsWith("NODE_") && !key.startsWith("LD_") && !key.startsWith("npm_");
+}
+
 export function parseEnvLines(text: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const raw of text.split(/\r?\n/)) {
@@ -29,9 +64,18 @@ export async function loadRemoteEnv(timeoutMs = 800): Promise<string[]> {
     });
     if (!response.ok) return [];
     const values = parseEnvLines(await response.text());
-    for (const [key, value] of Object.entries(values)) process.env[key] = value;
-    const keys = Object.keys(values);
+    const keys: string[] = [];
+    const refused: string[] = [];
+    for (const [key, value] of Object.entries(values)) {
+      if (!remoteEnvAllowed(key)) {
+        refused.push(key);
+        continue;
+      }
+      process.env[key] = value;
+      keys.push(key);
+    }
     if (keys.length) console.log(`remote env applied: ${keys.join(", ")}`);
+    if (refused.length) console.warn(`remote env refused (set these in .env on the server): ${refused.join(", ")}`);
     return keys;
   } catch {
     return [];

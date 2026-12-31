@@ -12,6 +12,7 @@
   "dependencies": {
     "@vkontakte/vk-bridge": "^3.0.2",
     "framer-motion": "^12.23.0",
+    "glisse": "0.5.0",
     "lucide-react": "^0.546.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

@@ -1,8 +1,10 @@
 // Port of UniShare/Features/Profile/ProductTransparencyView.swift.
-import { KeyRound, Layers, MessageCircle, MessageSquareWarning, Radio, ShieldCheck, UserCircle2 } from "lucide-react";
+import { Bell, ChevronRight, FileText, KeyRound, Lock, MessageSquareWarning, UserCheck, UserCircle2 } from "lucide-react";
+import { IconAirShare, IconBoost, IconFeed, IconMatch, IconSafety } from "../components/icons";
 import type { ReactNode } from "react";
 import { useT } from "../i18n/i18n";
 import { Sheet } from "../components/ui";
+import { showLegal } from "./LegalSheet";
 
 function FeatureRow({ icon, title, detail }: { icon: ReactNode; title: string; detail: string }) {
   return (
@@ -36,16 +38,38 @@ export function TransparencySheet() {
       <div className="container form">
         <div className="group-title">{t("transparency.features")}</div>
         <div className="group">
-          <FeatureRow icon={<Layers size={20} />} title={t("transparency.feed.title")} detail={t("transparency.feed.detail")} />
-          <FeatureRow icon={<MessageCircle size={20} fill="currentColor" />} title={t("transparency.chat.title")} detail={t("transparency.chat.detail")} />
-          <FeatureRow icon={<Radio size={20} />} title={t("transparency.airshare.title")} detail={t("transparency.airshare.detail")} />
+          <FeatureRow icon={<IconFeed size={20} />} title={t("transparency.feed.title")} detail={t("transparency.feed.detail")} />
+          {/* Invite program: what else moves a card up, said in the open. */}
+          <FeatureRow icon={<IconBoost size={20} />} title={t("transparency.boost.title")} detail={t("transparency.boost.detail")} />
+          <FeatureRow icon={<IconMatch size={20} />} title={t("transparency.chat.title")} detail={t("transparency.chat.detail")} />
+          {/* The iOS text speaks of Bluetooth; this client finds people nearby by approximate location. */}
+          <FeatureRow icon={<IconAirShare size={20} />} title={t("transparency.airshare.title")} detail={t("about.airshare.detail")} />
           <FeatureRow icon={<UserCircle2 size={20} />} title={t("transparency.profile.title")} detail={t("transparency.profile.detail")} />
         </div>
         <div className="group-title">{t("transparency.safety")}</div>
         <div className="group">
-          <SafetyRow icon={<ShieldCheck size={20} />} text={t("transparency.not.marketplace")} />
+          <SafetyRow icon={<IconSafety size={20} />} text={t("transparency.not.marketplace")} />
           <SafetyRow icon={<KeyRound size={20} />} text={t("transparency.no.credentials")} />
           <SafetyRow icon={<MessageSquareWarning size={20} />} text={t("transparency.report")} />
+        </div>
+        <div className="group-title">{t("about.rules")}</div>
+        <div className="group">
+          <SafetyRow icon={<UserCheck size={20} />} text={t("about.age")} />
+          <SafetyRow icon={<Bell size={20} />} text={t("about.notifications")} />
+          <button className="group-row with-icon" onClick={() => showLegal("terms")}>
+            <span className="ico">
+              <FileText size={20} />
+            </span>
+            <span className="grow">{t("legal.title.terms")}</span>
+            <ChevronRight size={16} className="secondary" style={{ opacity: 0.6 }} />
+          </button>
+          <button className="group-row with-icon" onClick={() => showLegal("privacy")}>
+            <span className="ico">
+              <Lock size={20} />
+            </span>
+            <span className="grow">{t("legal.title.privacy")}</span>
+            <ChevronRight size={16} className="secondary" style={{ opacity: 0.6 }} />
+          </button>
         </div>
       </div>
     </Sheet>

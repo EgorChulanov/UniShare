@@ -12,13 +12,19 @@ import {
   type ProfileCard,
   type PublicConfig,
   type RealtimeEvent,
+  type AdminBug,
+  type AdminReport,
+  type LinkPreview,
 } from "@unishare/shared";
 import { ApiError, api, onUnauthorized, setToken } from "../lib/api";
 import { realtime } from "../lib/realtime";
 import { platform } from "../platform/platform";
+import { invitesAvailable } from "../lib/invite";
 import { detectLanguage, errorMessage, hasLanguagePreference, t, useI18n, type Language } from "../i18n/i18n";
 
 export type Tab = "feed" | "chats" | "profile" | "search";
+
+export type AdminView = { kind: "report"; report: AdminReport } | { kind: "bug"; bug: AdminBug } | { kind: "user"; uid: string };
 
 export type Overlay =
   | { type: "profile"; uid: string; card?: ProfileCard; source?: "feed" }
@@ -34,7 +40,18 @@ export type Overlay =
   | { type: "link" }
   | { type: "report"; uid: string; username: string }
   | { type: "rating"; chatId: string; uid: string; username: string }
-  | { type: "transparency" };
+  | { type: "transparency" }
+  /** The admin panel; with `view`, one report, bug or user opened over it (so Back closes just that). */
+  | { type: "admin"; view?: AdminView }
+  | { type: "bug" }
+  | { type: "steamImport" }
+  /** A sheet of one platform card: its game picker, pasted list, copy from another platform or Xbox import (screens/LibrarySheets.tsx). */
+  | { type: "library"; view: "games" | "paste" | "copy" | "xbox"; list: Platform | "wanted" }
+  | { type: "avatar" }
+  /** Invite program: the personal link, progress and invited friends (screens/InviteSheet.tsx). */
+  | { type: "invite" }
+  /** Terms, privacy policy or support page shown inside the app (screens/LegalSheet.tsx). */
+  | { type: "legal"; doc: "terms" | "privacy" | "support" };
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -45,6 +62,26 @@ interface Toast {
 }
 
 type Phase = "booting" | "signed_out" | "signing_in" | "auth_error" | "ready";
+
+/**
+ * What a signed-out Telegram or VK launch shows in place of the website's sign-in page
+ * (screens/PlatformGate.tsx): the rules to accept before an account exists, or the goodbye after
+ * the account was deleted.
+ */
+export type Gate = "consent" | "goodbye";
+
+/** A link token from an `l_<token>` deep link, waiting for the person to confirm or refuse it. */
+export interface LinkOffer {
+  token: string;
+  preview: LinkPreview;
+  busy: boolean;
+}
+
+/** Version of the terms a person accepted; a new value asks everyone again. */
+const TERMS_VERSION = "2026-11";
+const CONSENT_KEY = "consent";
+/** Telegram and VK sign in again on every launch, so their session stays in memory; the website keeps it. */
+const KEEP_SESSION = platform.kind === "web";
 
 interface AppState {
   phase: Phase;
@@ -69,8 +106,23 @@ interface AppState {
   typing: Record<string, number>;
   match: { chatId: string; partner: ProfileCard } | null;
   pendingLink: DeepLink | null;
+  gate: Gate | null;
+  linkOffer: LinkOffer | null;
 
   boot(): Promise<void>;
+  signIn(): Promise<void>;
+  /** The person accepted the terms on the consent screen: remember it and sign in. */
+  acceptTerms(): Promise<void>;
+  /** After DELETE /api/me: forget the session; inside Telegram and VK show the goodbye screen instead of signing in again. */
+  accountDeleted(): void;
+  /** Leaves the goodbye screen for the consent screen (a new profile needs a new agreement). */
+  startOver(): void;
+  /** Asks the server whose profile a link token belongs to and opens the confirmation dialog. */
+  offerLink(token: string): Promise<void>;
+  confirmLink(): Promise<void>;
+  dismissLink(): void;
+  /** A deep link that arrived while the app was already open. */
+  receiveLink(link: DeepLink | null): void;
   signInDev(name: string): Promise<void>;
   signInTelegramWidget(payload: Record<string, unknown>): Promise<void>;
   completeSignIn(response: Awaited<ReturnType<typeof api.authTelegram>>): void;
@@ -114,6 +166,11 @@ let historyDepth = 0;
 let pendingPops = 0;
 /** Tags this page load's history entries; entries left from before a reload count as depth 0. */
 const historyLoad = Math.random().toString(36).slice(2);
+/** boot() can run again (retry, ban): platform listeners are attached once. */
+let platformWired = false;
+/** From an `l_<token>` deep link. Never sent with sign-in: it is offered in a dialog once the person is signed in to their own account. */
+let pendingLinkToken: string | null = null;
+let lastReauth = 0;
 
 export const useApp = create<AppState>((set, get) => ({
   phase: "booting",
@@ -128,7 +185,8 @@ export const useApp = create<AppState>((set, get) => ({
   overlays: [],
   toasts: [],
   themeMode: storedTheme(),
-  systemScheme: "dark",
+  // Known before boot on the web and inside VK (its first config arrives ahead of the bundle).
+  systemScheme: platform.colorScheme() ?? "dark",
   online: true,
   chats: [],
   chatsLoaded: false,
@@ -137,43 +195,75 @@ export const useApp = create<AppState>((set, get) => ({
   typing: {},
   match: null,
   pendingLink: null,
+  gate: null,
+  linkOffer: null,
 
   async boot() {
     await platform.init().catch(() => undefined);
     const scheme = platform.colorScheme();
     if (scheme) set({ systemScheme: scheme });
-    platform.onColorSchemeChange((value) => set({ systemScheme: value }));
-    if (!hasLanguagePreference()) useI18n.getState().setLanguage(detectLanguage(platform.languageCode()));
+    if (!platformWired) {
+      platformWired = true;
+      platform.onColorSchemeChange((value) => set({ systemScheme: value }));
+      platform.onDeepLink?.((payload) => get().receiveLink(decodeDeepLink(payload)));
+    }
+    // Until sign-in, the platform's language; the account's own language replaces it afterwards.
+    if (!hasLanguagePreference()) useI18n.getState().setLanguage(detectLanguage(platform.languageCode()), false);
 
     const startLink = decodeDeepLink(platform.startParam());
-    set({ pendingLink: startLink && startLink.kind !== "link" ? startLink : null });
-    const linkToken = startLink?.kind === "link" ? startLink.token : null;
+    // An invite link opens nothing: its code travels with the sign-in request (lib/invite.ts).
+    set({ pendingLink: startLink && startLink.kind !== "link" && startLink.kind !== "invite" ? startLink : null });
+    if (startLink?.kind === "link") pendingLinkToken = startLink.token;
+
+    // A session kept by the browser belongs to the website; a Telegram or VK launch never uses it.
+    if (!KEEP_SESSION) setToken(null, false);
 
     onUnauthorized(() => {
-      setToken(null);
+      setToken(null, KEEP_SESSION);
       realtime.stop();
-      set({ phase: "signed_out", profile: null, tab: "feed", lastTab: "feed", tabBarCollapsed: false });
+      set({ profile: null, tab: "feed", lastTab: "feed", tabBarCollapsed: false, overlays: [], linkOffer: null });
+      if (KEEP_SESSION) {
+        set({ phase: "signed_out" });
+        return;
+      }
+      // Telegram and VK: the launch data usually still signs in (the session was ended elsewhere).
+      // One try per minute, so a server that keeps answering 401 ends on the error screen.
+      const now = Date.now();
+      if (now - lastReauth < 60_000) {
+        set({ phase: "auth_error", authError: t("auth.failed") });
+        return;
+      }
+      lastReauth = now;
+      void get().signIn();
     });
 
     const config = await api.config().catch(() => null);
     set({ config });
 
+    // Telegram and VK: no account is created until the person has accepted the rules.
+    if (platform.kind !== "web" && (await platform.recall(CONSENT_KEY).catch(() => null)) !== TERMS_VERSION) {
+      set({ phase: "signed_out", gate: "consent" });
+      return;
+    }
+    await get().signIn();
+  },
+
+  async signIn() {
     try {
-      set({ phase: "signing_in" });
+      set({ phase: "signing_in", gate: null });
       const payload = await platform.signInPayload();
       if (payload.provider === "telegram" && payload.data) {
-        get().completeSignIn(await api.authTelegram(payload.data, linkToken));
+        get().completeSignIn(await api.authTelegram(payload.data));
         return;
       }
       if (payload.provider === "vk" && payload.data) {
-        get().completeSignIn(await api.authVk(payload.data, payload.vkUser, linkToken));
+        get().completeSignIn(await api.authVk(payload.data, payload.vkUser));
         return;
       }
       // Web: reuse the stored session.
       const profile = await api.me();
       set({ profile, phase: "ready" });
       afterSignIn(profile);
-      if (linkToken) get().toast(t("profile.link.open"));
     } catch (error) {
       if (platform.kind === "web" && (error as ApiError).status === 401) {
         set({ phase: "signed_out" });
@@ -207,10 +297,100 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
 
+  async acceptTerms() {
+    void platform.remember(CONSENT_KEY, TERMS_VERSION).catch(() => undefined);
+    await get().signIn();
+  },
+
+  accountDeleted() {
+    setToken(null, KEEP_SESSION);
+    realtime.stop();
+    pendingLinkToken = null;
+    if (platform.kind === "web") {
+      window.location.reload();
+      return;
+    }
+    // A reload would sign in again from the launch data and create a fresh account at once.
+    // The agreement is withdrawn too: the next launch starts from the consent screen.
+    void platform.remember(CONSENT_KEY, "").catch(() => undefined);
+    set({
+      profile: null,
+      phase: "signed_out",
+      gate: "goodbye",
+      chats: [],
+      chatsLoaded: false,
+      requests: [],
+      messages: {},
+      overlays: [],
+      pendingLink: null,
+      linkOffer: null,
+      tab: "feed",
+      lastTab: "feed",
+      tabBarCollapsed: false,
+    });
+    syncBackButton();
+  },
+
+  startOver() {
+    set({ gate: "consent" });
+  },
+
+  async offerLink(token) {
+    pendingLinkToken = null;
+    try {
+      const preview = await api.linkPreview(token);
+      set({ linkOffer: { token, preview, busy: false } });
+    } catch (error) {
+      get().toastError(error);
+    }
+  },
+
+  async confirmLink() {
+    const offer = get().linkOffer;
+    if (!offer || offer.busy) return;
+    set({ linkOffer: { ...offer, busy: true } });
+    try {
+      const response = await api.linkConfirm(offer.token);
+      // The answer is a session for the profile the token belongs to; the empty account this
+      // device was signed in to is gone together with its session.
+      realtime.stop();
+      set({ linkOffer: null, chats: [], chatsLoaded: false, requests: [], messages: {}, overlays: [] });
+      get().completeSignIn(response);
+    } catch (error) {
+      // A refused confirm leaves the token valid; only an expired one closes the dialog.
+      set({ linkOffer: (error as ApiError).code === "link_expired" ? null : { ...offer, busy: false } });
+      get().toastError(error);
+    }
+  },
+
+  dismissLink() {
+    set({ linkOffer: null });
+  },
+
+  receiveLink(link) {
+    if (!link || link.kind === "invite") return;
+    const state = get();
+    if (link.kind === "link") {
+      if (state.phase === "ready") void state.offerLink(link.token);
+      else pendingLinkToken = link.token;
+      return;
+    }
+    if (state.phase === "ready" && state.profile?.onboardingComplete) state.openDeepLink(link);
+    else set({ pendingLink: link });
+  },
+
   completeSignIn(response) {
-    setToken(response.token);
-    if (response.profile.language && hasLanguagePreference() === false) {
-      useI18n.getState().setLanguage(response.profile.language as Language);
+    setToken(response.token, KEEP_SESSION);
+    // One language for the app, the stories and the bot's messages: the account's, unless this
+    // device has a language chosen in Settings, which then becomes the account's too.
+    const ui = useI18n.getState().language;
+    if (!hasLanguagePreference() && response.profile.language) {
+      useI18n.getState().setLanguage(response.profile.language as Language, false);
+    } else if (response.profile.language !== ui) {
+      void api
+        .updateMe({ language: ui })
+        .then((profile) => get().setProfile(profile))
+        .catch(() => undefined);
     }
     set({
       profile: response.profile,
@@ -224,11 +404,13 @@ export const useApp = create<AppState>((set, get) => ({
 
   async signOut() {
     await api.logout().catch(() => undefined);
-    setToken(null);
+    setToken(null, KEEP_SESSION);
     realtime.stop();
     set({
       profile: null,
-      phase: platform.kind === "web" ? "signed_out" : "auth_error",
+      phase: "signed_out",
+      // Inside Telegram and VK the next sign-in is the person's own tap, not an automatic one.
+      gate: platform.kind === "web" ? null : "consent",
       authError: null,
       chats: [],
       requests: [],
@@ -239,7 +421,6 @@ export const useApp = create<AppState>((set, get) => ({
       tabBarCollapsed: false,
     });
     syncBackButton();
-    if (platform.kind !== "web") void get().boot();
   },
 
   setProfile(profile) {
@@ -374,7 +555,13 @@ export const useApp = create<AppState>((set, get) => ({
       state.push({ type: "chat", chatId: link.chatId });
     } else if (link.kind === "screen") {
       if (link.screen === "nearby") state.push({ type: "airshare" });
-      else state.setTab(link.screen);
+      else if (link.screen === "admin") {
+        // From the bot's admin notifications; ignored for everyone else.
+        if (state.profile?.isAdmin) state.push({ type: "admin" });
+      } else if (link.screen === "invite") {
+        // From the bot's /invite and the "friend joined" notice.
+        if (invitesAvailable(state.config)) state.push({ type: "invite" });
+      } else state.setTab(link.screen);
     }
   },
 }));
@@ -426,6 +613,8 @@ function afterSignIn(profile: MyProfile) {
     useApp.setState({ pendingLink: null });
     setTimeout(() => useApp.getState().openDeepLink(link), 50);
   }
+  // An account-linking link is only ever offered: the dialog names the profile and waits for a tap.
+  if (pendingLinkToken) void state.offerLink(pendingLinkToken);
 }
 
 /** Opens any scanned/pasted UniShare link; returns false if it is not one. */
@@ -495,12 +684,33 @@ function handleEvent(event: RealtimeEvent) {
         });
       }, 4000);
       break;
+    case "profile_updated":
+      void api.me().then((profile) => useApp.getState().setProfile(profile)).catch(() => undefined);
+      break;
+    case "referral": {
+      // A friend's invite was confirmed: say so, refresh the own tier and boost, and let an open Invite sheet reload.
+      // Where the program is not shown (VK without REFERRALS_VK), only the profile is refreshed.
+      if (!invitesAvailable(state.config)) {
+        void api.me().then((profile) => useApp.getState().setProfile(profile)).catch(() => undefined);
+        break;
+      }
+      platform.haptic("success");
+      state.toast(
+        event.tierReached && event.tier ? t("invite.toast.tier", event.friend.username, t(`invite.tier.${event.tier}`)) : t("invite.toast.joined", event.friend.username),
+        "success",
+      );
+      void api.me().then((profile) => useApp.getState().setProfile(profile)).catch(() => undefined);
+      window.dispatchEvent(new CustomEvent("unishare:referral"));
+      break;
+    }
     case "presence":
       break;
   }
 }
 
 realtime.subscribe(handleEvent);
+// A ban closes the socket: signing in again shows the "account suspended" screen.
+realtime.onDisabled(() => void useApp.getState().boot());
 realtime.onStatus((connected) => {
   useApp.setState({ online: connected });
   // Catch up on anything missed while disconnected.

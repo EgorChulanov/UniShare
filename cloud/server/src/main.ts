@@ -6,6 +6,7 @@ import { attachRealtime } from "./realtime";
 import { configureTelegramBot, createTelegramBot } from "./bot/telegram";
 import { purgeExpiredGameCache } from "./games";
 import { backfillCovers } from "./enrich";
+import { referralHousekeeping } from "./referrals";
 
 /** Starts the server. Imported lazily by index.ts after the remote env is loaded. */
 export async function start(): Promise<void> {
@@ -40,7 +41,7 @@ export async function start(): Promise<void> {
     if (!(await setupBot())) scheduleRetry(0);
     if (config.telegram.mode === "polling") {
       await bot.api.deleteWebhook().catch(() => undefined);
-      void bot.start({ allowed_updates: ["message", "my_chat_member"], onStart: () => console.log("Telegram bot polling") });
+      void bot.start({ allowed_updates: ["message", "my_chat_member", "callback_query"], onStart: () => console.log("Telegram bot polling") });
     }
   }
 
@@ -51,6 +52,8 @@ export async function start(): Promise<void> {
     void query(`delete from sessions where expires_at < now()`).catch(() => undefined);
     void query(`delete from link_tokens where expires_at < now()`).catch(() => undefined);
     void purgeExpiredGameCache();
+    // Invite program: late confirmations, expired invites, old tombstones.
+    void referralHousekeeping().catch(() => undefined);
   }, 6 * 60 * 60 * 1000);
 
   const shutdown = async (signal: string) => {

@@ -1,30 +1,29 @@
 // Port of UniShare/Features/Profile/EditProfileSheet.swift (+ SubscriptionEditorSheet).
-import { AtSign, Camera, Circle, Hash, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { AtSign, Camera, Circle, Hash, Image as ImageIcon, Ticket } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import {
   CYCLES,
   LIMITS,
   PLATFORMS,
+  PLATFORM_INFO,
   SUBSCRIPTION_SERVICES,
   normalizeGameName,
   sanitizeUsername,
   subscriptionService,
   type BillingCycle,
   type GameTag,
+  type HandlePlatform,
   type Platform,
   type Subscription,
 } from "@unishare/shared";
 import { useApp } from "../app/store";
-import { api, compressImage } from "../lib/api";
+import { api } from "../lib/api";
 import { errorMessage, useI18n, useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { GamePicker } from "../components/GamePicker";
-import { Avatar, BrandIcon, PlatformBadge, PlatformMark, SelectedDot, Sheet, Spinner, Toggle, platformColor } from "../components/ui";
+import { PlatformLibrary, commitHandles, handlesFromProfile } from "../components/PlatformLibrary";
+import { Avatar, BrandIcon, GlassButton, GlassIconButton, PlatformMark, SelectedDot, Sheet, Spinner, Toggle, platformName } from "../components/ui";
 import { subscriptionProgress, tagFor } from "./ProfileScreen";
-
-/** A platform's games, or the wanted games tab after the platform tabs. */
-type GamesTab = Platform | "wanted";
 
 interface EditDraft {
   username: string;
@@ -32,12 +31,16 @@ interface EditDraft {
   platforms: Platform[];
   games: Partial<Record<Platform, GameTag[]>>;
   wanted: GameTag[];
-  active: GamesTab | null;
+  /** The platform handle fields as typed; a valid one is saved when its field loses focus. */
+  handles: Partial<Record<HandlePlatform, string>>;
   subscriptions: Subscription[];
 }
 
-/** Shared between the edit sheet and the subscription editor pushed on top of it. */
-const useEditDraft = create<EditDraft>(() => ({ username: "", status: "", platforms: [], games: {}, wanted: [], active: null, subscriptions: [] }));
+/**
+ * Shared between the edit sheet and the sheets pushed on top of it (subscription editor, Steam
+ * import, the platform library sheets). Onboarding keeps its platforms, games and handles here too.
+ */
+export const useEditDraft = create<EditDraft>(() => ({ username: "", status: "", platforms: [], games: {}, wanted: [], handles: {}, subscriptions: [] }));
 
 /** Calendar.date(byAdding: .day): adds local calendar days, so a DST change cannot shift the date. */
 function addDays(iso: string, days: number): string {
@@ -61,6 +64,7 @@ function normalizeSubscription(subscription: Subscription, recalculateExpiry: bo
 export function EditProfileSheet() {
   const t = useT();
   const profile = useApp((state) => state.profile)!;
+  const steamImport = useApp((state) => Boolean(state.config?.steamImport));
   const setProfile = useApp((state) => state.setProfile);
   const push = useApp((state) => state.push);
   const pop = useApp((state) => state.pop);
@@ -78,48 +82,51 @@ export function EditProfileSheet() {
       platforms: PLATFORMS.filter((id) => profile.platforms.includes(id)),
       games,
       wanted: profile.wantedGames.map((name) => tagFor(profile, name)),
-      active: PLATFORMS.find((id) => profile.platforms.includes(id)) ?? null,
+      handles: handlesFromProfile(profile.platformAccounts),
       subscriptions: profile.subscriptions,
     });
     return null;
   });
   const draft = useEditDraft();
   const [saving, setSaving] = useState(false);
-  const [avatar, setAvatar] = useState<{ blob: Blob; url: string } | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => () => {
-    if (avatar) URL.revokeObjectURL(avatar.url);
-  }, [avatar]);
+  // The profile can change while this sheet is open (another device, a realtime reload): fold
+  // games it gained into the draft, so saving this sheet afterwards does not drop them.
+  const seenProfile = useRef(profile);
+  useEffect(() => {
+    const before = seenProfile.current;
+    seenProfile.current = profile;
+    if (before === profile) return;
+    const state = useEditDraft.getState();
+    const games = { ...state.games };
+    let platforms = state.platforms;
+    let changed = false;
+    for (const id of PLATFORMS) {
+      const had = new Set((before.platformGames[id] ?? []).map(normalizeGameName));
+      const list = games[id] ?? [];
+      const keys = new Set(list.map((tag) => normalizeGameName(tag.name)));
+      const added = (profile.platformGames[id] ?? []).filter((name) => !had.has(normalizeGameName(name)) && !keys.has(normalizeGameName(name)));
+      if (!added.length) continue;
+      // Over the limit, unsaved picks of this draft go first: what the server already holds stays.
+      const saved = new Set((profile.platformGames[id] ?? []).map(normalizeGameName));
+      const merged = [...list, ...added.map((name) => tagFor(profile, name))];
+      for (let index = merged.length - 1; index >= 0 && merged.length > LIMITS.gamesPerPlatform; index--) {
+        if (!saved.has(normalizeGameName(merged[index].name))) merged.splice(index, 1);
+      }
+      games[id] = merged.slice(0, LIMITS.gamesPerPlatform);
+      platforms = PLATFORMS.filter((item) => item === id || platforms.includes(item));
+      changed = true;
+    }
+    if (changed) useEditDraft.setState({ games, platforms });
+  }, [profile]);
 
   const username = useMemo(() => sanitizeUsername(draft.username), [draft.username]);
   const canSave = Boolean(username) && draft.platforms.length > 0 && draft.status.length <= LIMITS.statusMax;
-  // togglePlatform moves `active` off a removed platform, so it is null only when no platform is selected.
-  const gamesTab: GamesTab = draft.active ?? "wanted";
-
   const togglePlatform = (id: Platform) => {
     platform.haptic("light");
     const selected = draft.platforms.includes(id);
     const platforms = selected ? draft.platforms.filter((item) => item !== id) : PLATFORMS.filter((item) => item === id || draft.platforms.includes(item));
-    let active = draft.active;
-    if (selected && active === id) active = platforms[0] ?? null;
-    if (!selected && !active) active = id;
-    useEditDraft.setState({ platforms, active });
-  };
-
-  const toggleGame = (tag: GameTag, tab: GamesTab) => {
-    const list = tab === "wanted" ? draft.wanted : (draft.games[tab] ?? []);
-    const key = normalizeGameName(tag.name);
-    const next = list.some((item) => normalizeGameName(item.name) === key) ? list.filter((item) => normalizeGameName(item.name) !== key) : [...list, tag];
-    useEditDraft.setState(tab === "wanted" ? { wanted: next } : { games: { ...draft.games, [tab]: next } });
-  };
-
-  const onAvatar = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    const blob = await compressImage(file, 800);
-    setAvatar({ blob, url: URL.createObjectURL(blob) });
+    useEditDraft.setState({ platforms });
   };
 
   const openSubscription = (name: string) => {
@@ -138,7 +145,9 @@ export function EditProfileSheet() {
     if (draft.status.length > LIMITS.statusMax) return toast(t("profile.error.status.length"), "error");
     setSaving(true);
     try {
-      const gameMetadata = { ...profile.gameMetadata };
+      // A handle still being typed is saved first; a bad one stops the save and says why.
+      if (!(await commitHandles(draft.platforms))) return;
+      const gameMetadata = { ...useApp.getState().profile!.gameMetadata };
       const addMetadata = (tags: GameTag[]) => {
         for (const tag of tags) {
           const key = normalizeGameName(tag.name);
@@ -168,12 +177,6 @@ export function EditProfileSheet() {
         subscriptions: draft.subscriptions,
       });
       setProfile(updated);
-      // Upload the avatar only once the profile is saved, so a rejected save never replaces it.
-      // If the upload fails the saved profile stays and the sheet stays open with the error.
-      if (avatar) {
-        const { avatarUrl } = await api.uploadAvatar(avatar.blob);
-        setProfile({ ...updated, avatarUrl });
-      }
       platform.haptic("success");
       pop();
     } catch (error) {
@@ -187,94 +190,102 @@ export function EditProfileSheet() {
     <Sheet
       title={t("profile.edit")}
       lead={
-        <button className="btn-plain secondary" onClick={pop}>
+        <GlassButton className="gp-secondary gp-flat" onClick={pop}>
           {t("cancel")}
-        </button>
+        </GlassButton>
       }
       trail={
-        <button className="btn-plain" style={{ fontWeight: 600 }} disabled={saving || !canSave} onClick={save}>
-          {saving ? <Spinner size={18} /> : t("save")}
-        </button>
+        <GlassButton accent className="gp-flat gp-busy" data-busy={saving || undefined} disabled={saving || !canSave} onClick={save}>
+          {t("save")}
+          {saving && <Spinner size={18} />}
+        </GlassButton>
       }
     >
-      <div className="container col" style={{ gap: 24, padding: "8px 16px 32px" }}>
-        <div className="col" style={{ alignItems: "center", gap: 10 }}>
-          <button style={{ position: "relative" }} onClick={() => fileInput.current?.click()} aria-label={t("profile.change.avatar")}>
-            {avatar ? <img src={avatar.url} alt="" style={{ width: 90, height: 90, borderRadius: "50%", objectFit: "cover" }} /> : <Avatar url={profile.avatarUrl} size={90} />}
-            <span className="center" style={{ position: "absolute", right: -4, bottom: -2, width: 32, height: 32, borderRadius: "50%", background: "var(--accent-grad)", color: "#fff", border: "3px solid var(--sheet-bg)" }}>
-              <Camera size={14} strokeWidth={2.4} />
-            </span>
-          </button>
-          <button className="btn-plain" style={{ fontSize: 14, padding: 0 }} onClick={() => fileInput.current?.click()}>
+      <div className="container col edit-profile">
+        <div className="edit-avatar">
+          <span className="glow" aria-hidden />
+          <span className="gp-pic">
+            <button className="pic" onClick={() => push({ type: "avatar" })} aria-label={t("profile.change.avatar")}>
+              <Avatar url={profile.avatarUrl} name={profile.username} size={104} />
+            </button>
+            {/* The photo's own button already says this: the badge only adds a bigger target to tap. */}
+            <GlassIconButton
+              className="gp-camera gp-flat"
+              size={36}
+              variant="filled"
+              icon={<Camera strokeWidth={2.4} />}
+              onClick={() => push({ type: "avatar" })}
+              aria-label={t("profile.change.avatar")}
+              aria-hidden
+              tabIndex={-1}
+            />
+          </span>
+          <GlassButton small accent className="gp-flat" icon={<ImageIcon strokeWidth={2.6} />} onClick={() => push({ type: "avatar" })}>
             {t("profile.change.avatar")}
-          </button>
-          <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onAvatar} />
+          </GlassButton>
         </div>
 
-        <EditField title={t("profile.username")}>
-          <label className="field glass">
-            <AtSign size={18} className="secondary" />
-            <input
-              value={draft.username}
-              maxLength={LIMITS.usernameMax}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder={t("profile.username")}
-              onChange={(event) => useEditDraft.setState({ username: event.target.value })}
-            />
-          </label>
-          {draft.username.trim() && !username && <span style={{ fontSize: 13, color: "var(--red)" }}>{t("error.invalid_username")}</span>}
+        <EditField title={t("edit.about")}>
+          <div className="edit-card">
+            <label className="edit-row">
+              <span className="ico">
+                <AtSign size={17} strokeWidth={2.4} />
+              </span>
+              <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
+                <span className="label">{t("profile.username")}</span>
+                <input
+                  value={draft.username}
+                  maxLength={LIMITS.usernameMax}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  placeholder={t("profile.username")}
+                  onChange={(event) => useEditDraft.setState({ username: event.target.value })}
+                />
+              </span>
+            </label>
+            <label className="edit-row">
+              <span className="ico">
+                <Hash size={17} strokeWidth={2.4} />
+              </span>
+              <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
+                <span className="label">{t("profile.status")}</span>
+                <input value={draft.status} maxLength={LIMITS.statusMax} placeholder={t("profile.status.placeholder")} onChange={(event) => useEditDraft.setState({ status: event.target.value })} />
+              </span>
+              {draft.status.length > LIMITS.statusMax * 0.7 && (
+                <span className={`edit-counter ${draft.status.length >= LIMITS.statusMax ? "full" : ""}`}>
+                  {draft.status.length}/{LIMITS.statusMax}
+                </span>
+              )}
+            </label>
+          </div>
+          {draft.username.trim() && !username && <span style={{ fontSize: 13, color: "var(--red)", margin: "0 4px" }}>{t("error.invalid_username")}</span>}
         </EditField>
 
-        <EditField title={t("profile.status")}>
-          <label className="field glass">
-            <Hash size={18} className="secondary" />
-            <input value={draft.status} maxLength={LIMITS.statusMax} placeholder={t("profile.status.placeholder")} onChange={(event) => useEditDraft.setState({ status: event.target.value })} />
-          </label>
-        </EditField>
-
-        <EditField title={t("profile.platforms")}>
-          <div className="col" style={{ gap: 8 }}>
+        <EditField title={t("profile.platforms")} hint={t("edit.platforms.hint")}>
+          <div className="platform-picks">
             {PLATFORMS.map((id) => {
               const selected = draft.platforms.includes(id);
               return (
-                <button key={id} className={`check-row glass ${selected ? "selected" : ""}`} style={{ padding: "12px 16px", borderRadius: 16, minHeight: 60 }} onClick={() => togglePlatform(id)} aria-pressed={selected}>
-                  <PlatformMark platform={id} size={36} />
-                  <span className="grow ellipsis" style={{ fontSize: 16, fontWeight: 600 }}>
-                    {id}
+                <button key={id} className={`platform-pick ${selected ? "selected" : ""}`} style={{ ["--brand" as string]: PLATFORM_INFO[id].color }} onClick={() => togglePlatform(id)} aria-pressed={selected}>
+                  <span className="top">
+                    <PlatformMark platform={id} size={36} />
+                    <CheckMark on={selected} />
                   </span>
-                  <CheckMark on={selected} />
+                  <span className="name">{platformName(id)}</span>
                 </button>
               );
             })}
           </div>
         </EditField>
 
-        {(draft.platforms.length > 0 || profile.wantedGames.length > 0) && (
-          <EditField title={t("profile.games")}>
-            <div className="col" style={{ gap: 12 }}>
-              <div className="h-scroll" style={{ margin: 0, padding: 0, gap: 8 }}>
-                {draft.platforms.map((id) => (
-                  <button key={id} className={`platform-tab ${gamesTab === id ? "active" : ""}`} onClick={() => useEditDraft.setState({ active: id })}>
-                    <PlatformBadge platform={id} size={18} />
-                    {id}
-                  </button>
-                ))}
-                <button className={`platform-tab ${gamesTab === "wanted" ? "active" : ""}`} onClick={() => useEditDraft.setState({ active: "wanted" })}>
-                  {t("profile.wanted")}
-                </button>
-              </div>
-              <GamePicker
-                key={gamesTab}
-                selected={gamesTab === "wanted" ? draft.wanted : (draft.games[gamesTab] ?? [])}
-                limit={gamesTab === "wanted" ? LIMITS.wantedGames : LIMITS.gamesPerPlatform}
-                chipColor={gamesTab === "wanted" ? "var(--primary)" : platformColor(gamesTab)}
-                onToggle={(tag) => toggleGame(tag, gamesTab)}
-              />
-            </div>
-          </EditField>
-        )}
+        <EditField title={t("lib.title")} hint={t("lib.hint")}>
+          <PlatformLibrary
+            wanted
+            onOpen={(view, list) => push({ type: "library", view, list })}
+            onSteamImport={steamImport ? () => push({ type: "steamImport" }) : undefined}
+          />
+        </EditField>
 
         <EditField title={t("profile.subscriptions")}>
           <div className="col" style={{ gap: 8 }}>
@@ -282,9 +293,7 @@ export function EditProfileSheet() {
               const existing = draft.subscriptions.find((item) => item.name === service.name);
               return (
                 <button key={service.name} className={`check-row sub-row ${existing ? "selected" : ""}`} onClick={() => openSubscription(service.name)}>
-                  <span style={{ width: 26, display: "flex", justifyContent: "center", color: "var(--accent-text)" }}>
-                    {service.brand ? <BrandIcon file={service.brand} size={22} /> : <Sparkles size={20} />}
-                  </span>
+                  <span className="sub-icon">{service.brand ? <BrandIcon file={service.brand} size={20} /> : <Ticket size={18} />}</span>
                   <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
                     <span className="ellipsis" style={{ fontSize: 16, fontWeight: 600 }}>
                       {service.name}
@@ -318,14 +327,15 @@ function SubscriptionSummary({ subscription }: { subscription: Subscription }) {
   );
 }
 
-function EditField({ title, children }: { title: string; children: React.ReactNode }) {
+function EditField({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="col" style={{ gap: 8 }}>
-      <span className="group-title" style={{ margin: "0 4px" }}>
-        {title}
-      </span>
+    <section className="col" style={{ gap: 10 }}>
+      <div className="col" style={{ gap: 3, margin: "0 4px" }}>
+        <h3 className="edit-title">{title}</h3>
+        {hint && <p className="edit-hint">{hint}</p>}
+      </div>
       {children}
-    </div>
+    </section>
   );
 }
 
@@ -400,20 +410,20 @@ export function SubscriptionEditorSheet({ name }: { name: string }) {
     <Sheet
       title={t("subscription.edit")}
       lead={
-        <button className="btn-plain secondary" onClick={pop}>
+        <GlassButton className="gp-secondary gp-flat" onClick={pop}>
           {t("cancel")}
-        </button>
+        </GlassButton>
       }
       trail={
-        <button className="btn-plain" style={{ fontWeight: 600 }} onClick={save}>
+        <GlassButton accent className="gp-flat" onClick={save}>
           {t("save")}
-        </button>
+        </GlassButton>
       }
     >
       <div className="container form">
         <div className="group" style={{ marginTop: 20 }}>
           <div className="group-row" style={{ gap: 12 }}>
-            <span style={{ color: "var(--accent-text)", display: "flex" }}>{service?.brand ? <BrandIcon file={service.brand} size={28} /> : <Sparkles size={26} />}</span>
+            <span style={{ color: "var(--accent-text)", display: "flex" }}>{service?.brand ? <BrandIcon file={service.brand} size={28} /> : <Ticket size={26} />}</span>
             <span style={{ fontSize: 17, fontWeight: 600 }}>{name}</span>
           </div>
         </div>
@@ -478,10 +488,10 @@ export function SubscriptionEditorSheet({ name }: { name: string }) {
           </>
         )}
 
-        <div className="group" style={{ marginTop: 34 }}>
-          <button className="group-row destructive" onClick={remove}>
+        <div className="gp-form-action">
+          <GlassButton destructive className="gp-wide gp-flat" onClick={remove}>
             {t("subscription.remove")}
-          </button>
+          </GlassButton>
         </div>
       </div>
     </Sheet>

@@ -1,13 +1,21 @@
-// Game search used by onboarding (GameSearchPickerView / gamesPerPlatformStep)
-// and profile editing (EditProfileSheet.gamesEditor). Results come from the
-// API (RAWG when configured, Steam and the offline catalog otherwise).
-import { AlertTriangle, Gamepad2, PlusCircle, Search, X, XCircle } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { normalizeGameName, sanitizeGameName, type GameSearchResult, type GameTag } from "@unishare/shared";
+// Game picker used by onboarding (GameSearchPickerView / gamesPerPlatformStep) and
+// profile editing (EditProfileSheet.gamesEditor): the picked games as cover tiles,
+// popular games to tap while the search is empty, and search results as a cover grid.
+// Results come from the API (RAWG when configured, Steam and the offline catalog otherwise).
+import { AnimatePresence, motion } from "framer-motion";
+import { AlertTriangle, Plus, X } from "lucide-react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { normalizeGameName, sanitizeGameName, type GameSearchResult, type GameTag, type Platform } from "@unishare/shared";
 import { api } from "../lib/api";
+import { useApp } from "../app/store";
 import { useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { SelectedDot, Spinner } from "./ui";
+import { GameArt, GlassIconButton, PlatformGlyph, SearchInput, SelectedDot, Spinner, platformName } from "./ui";
+
+/** Popular lists by scope ("" is the general one, otherwise a platform); the search tab keeps its own copy for the marquee. */
+const popularCache = new Map<string, GameSearchResult[]>();
+const POPULAR_SHOWN = 12;
+const RESULTS_SHOWN = 12;
 
 function toTag(game: GameSearchResult): GameTag {
   return {
@@ -18,51 +26,63 @@ function toTag(game: GameSearchResult): GameTag {
   };
 }
 
-/** GameTagView.swift: small cover + title in a glass capsule. */
-export function GameTagView({ tag }: { tag: GameTag }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="game-tag glass">
-      <span className="cover">{tag.coverUrl && !failed ? <img src={tag.coverUrl} alt="" loading="lazy" onError={() => setFailed(true)} /> : <Gamepad2 size={13} />}</span>
-      <span className="ellipsis">{tag.name}</span>
-    </span>
-  );
-}
-
 export function GamePicker({
   selected,
   onToggle,
   limit = 30,
   chipColor,
   placeholder,
+  platform: scope,
 }: {
   selected: GameTag[];
   onToggle(tag: GameTag): void;
   limit?: number;
-  /** Platform color for the selected chips (edit sheet); primary tint otherwise. */
+  /** Platform colour for the picked games (edit sheet); the primary violet otherwise. */
   chipColor?: string;
   placeholder?: string;
+  /** Search and suggestions of one platform (its own popular list and store search). */
+  platform?: Platform;
 }) {
   const t = useT();
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<GameSearchResult[]>([]);
+  // null: no answer yet for the current query.
+  const [results, setResults] = useState<GameSearchResult[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  // null while loading.
+  const cacheKey = scope ?? "";
+  const [popular, setPopular] = useState<GameSearchResult[] | null>(popularCache.get(cacheKey) ?? null);
   const requestId = useRef(0);
   const selectedKeys = new Set(selected.map((game) => normalizeGameName(game.name)));
 
   useEffect(() => {
+    if (popularCache.has(cacheKey)) return;
+    let cancelled = false;
+    (scope ? api.platformPopular(scope) : api.popularGames())
+      .then((games) => {
+        // An empty answer (Steam unreachable) is not cached, so the next picker asks again.
+        if (games.length) popularCache.set(cacheKey, games);
+        if (!cancelled) setPopular(games);
+      })
+      .catch(() => !cancelled && setPopular([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [cacheKey, scope]);
+
+  useEffect(() => {
     const value = query.trim();
     if (value.length < 2) {
-      setResults([]);
+      // Drops the answer of a request still running for the old query.
+      requestId.current++;
+      setResults(null);
       setLoading(false);
       return;
     }
     const id = ++requestId.current;
     setLoading(true);
     const timer = setTimeout(() => {
-      api
-        .searchGames(value)
+      (scope ? api.platformSearch(scope, value) : api.searchGames(value))
         .then((items) => {
           if (id !== requestId.current) return;
           setResults(items);
@@ -76,107 +96,231 @@ export function GamePicker({
         .finally(() => id === requestId.current && setLoading(false));
     }, 300);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, scope]);
 
   const toggle = (tag: GameTag) => {
     const isSelected = selectedKeys.has(normalizeGameName(tag.name));
     if (!isSelected && selected.length >= limit) {
       platform.haptic("warning");
+      useApp.getState().toast(t("game.picker.limit", limit), "error");
       return;
     }
-    platform.haptic("light");
+    platform.haptic(isSelected ? "light" : "selection");
     onToggle(tag);
   };
+  // The strip's remove buttons are glass, which glisse measures again on every render: a stable
+  // callback lets the memoized strip sit out the renders of each keystroke in the search.
+  const latestToggle = useRef(toggle);
+  useLayoutEffect(() => {
+    latestToggle.current = toggle;
+  });
+  const remove = useCallback((tag: GameTag) => latestToggle.current(tag), []);
 
+  const searching = query.trim().length >= 2;
   const custom = sanitizeGameName(query);
-  const showCustom = Boolean(custom) && !loading && !results.some((game) => normalizeGameName(game.name) === normalizeGameName(custom!));
+  const shownResults = (results ?? []).slice(0, RESULTS_SHOWN);
+  const exact = Boolean(custom) && (results ?? []).some((game) => normalizeGameName(game.name) === normalizeGameName(custom!));
+  const showCustom = searching && Boolean(custom) && results !== null && !exact;
+  const popularShown = (popular ?? []).filter((game) => !selectedKeys.has(normalizeGameName(game.name))).slice(0, POPULAR_SHOWN);
+  const full = selected.length >= limit;
 
   return (
-    <div className="col" style={{ gap: 12 }}>
-      <label className="field glass" style={{ padding: "14px 16px", borderRadius: 16 }}>
-        <Search size={19} strokeWidth={2.4} className="secondary" />
-        <input style={{ fontSize: 17 }} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={placeholder ?? t("onboarding.games.search")} enterKeyHint="search" autoComplete="off" />
-        {loading && <Spinner size={16} />}
-        {query && (
-          <button onClick={() => setQuery("")} aria-label={t("common.close")} className="secondary" style={{ display: "flex" }}>
-            <XCircle size={18} fill="currentColor" color="var(--bg)" />
-          </button>
-        )}
-      </label>
+    <div className="game-picker" style={{ ["--pick" as string]: chipColor ?? "var(--primary)" } as CSSProperties}>
+      <SearchSpinner busy={loading}>
+        <SearchInput
+          className="gp-flat gp-search-field"
+          value={query}
+          onChange={setQuery}
+          placeholder={placeholder ?? t("onboarding.games.search")}
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-label={placeholder ?? t("onboarding.games.search")}
+        />
+      </SearchSpinner>
 
-      {selected.length > 0 && (
-        <div className="col" style={{ gap: 6 }}>
-          {!chipColor && (
-            <span className="secondary" style={{ fontSize: 12, fontWeight: 500 }}>
-              {t("onboarding.games.selected", selected.length)}
-            </span>
-          )}
-          <div className="h-scroll" style={{ margin: 0, padding: "0 2px", gap: 8 }}>
-            {selected.map((game) =>
-              chipColor ? (
-                <button key={game.name} className="game-chip colored" style={{ background: `color-mix(in srgb, ${chipColor} 85%, transparent)` }} onClick={() => toggle(game)}>
-                  <span className="ellipsis">{game.name}</span>
-                  <X size={11} strokeWidth={3.2} />
-                </button>
-              ) : (
-                <span key={game.name} className="game-chip">
-                  <span className="ellipsis">{game.name}</span>
-                  <button onClick={() => toggle(game)} aria-label={t("delete")} style={{ display: "flex", color: "var(--primary)" }}>
-                    <XCircle size={15} fill="currentColor" color="var(--bg)" />
-                  </button>
+      <section className="picker-section">
+        <div className="picker-head">
+          <span className="title">{t("game.picker.selected")}</span>
+          <span className={`picker-counter ${full ? "full" : ""}`} aria-live="polite">
+            {selected.length} / {limit}
+          </span>
+        </div>
+        {selected.length ? (
+          <PickedStrip selected={selected} onRemove={remove} />
+        ) : (
+          <div className="picked-empty">{t("game.picker.selected.empty")}</div>
+        )}
+      </section>
+
+      {searching ? (
+        <section className="picker-section">
+          <div className="picker-head">
+            <span className="title">{t("game.picker.results")}</span>
+          </div>
+          <div className="cover-grid" style={{ opacity: loading && results ? 0.55 : 1 }}>
+            {results === null ? (
+              <CoverSkeletons count={4} />
+            ) : (
+              shownResults.map((game) => (
+                <CoverCard key={gameKey(game)} game={game} selected={selectedKeys.has(normalizeGameName(game.name))} onClick={() => toggle(toTag(game))} />
+              ))
+            )}
+            {showCustom && (
+              <button className={`cover-card custom ${selectedKeys.has(normalizeGameName(custom!)) ? "selected" : ""}`} aria-pressed={selectedKeys.has(normalizeGameName(custom!))} onClick={() => toggle({ name: custom! })}>
+                <span className="cover">
+                  <span className="custom-art">
+                    <Plus size={26} strokeWidth={2.4} />
+                  </span>
+                  {selectedKeys.has(normalizeGameName(custom!)) && (
+                    <span className="mark">
+                      <SelectedDot size={24} />
+                    </span>
+                  )}
                 </span>
-              ),
+                <span className="title">{t("game.search.add", custom!)}</span>
+                <span className="meta">{t("game.picker.custom.meta")}</span>
+              </button>
             )}
           </div>
-        </div>
+          {results !== null && !loading && !shownResults.length && !failed && <p className="picker-note">{t("game.search.empty")}</p>}
+        </section>
+      ) : (
+        (popular === null || popularShown.length > 0) && (
+          <section className="picker-section">
+            <div className="picker-head">
+              <span className="title">
+                {scope ? (
+                  <>
+                    <PlatformGlyph platform={scope} size={15} /> {t("lib.picker.popular", platformName(scope))}
+                  </>
+                ) : (
+                  t("game.picker.popular")
+                )}
+              </span>
+            </div>
+            <div className="cover-grid">
+              {popular === null ? (
+                <CoverSkeletons count={6} />
+              ) : (
+                popularShown.map((game) => <CoverCard key={gameKey(game)} game={game} selected={false} onClick={() => toggle(toTag(game))} />)
+              )}
+            </div>
+          </section>
+        )
       )}
 
-      {query.trim().length >= 2 && (
+      {(failed || searching) && (
         <div className="col" style={{ gap: 6 }}>
-          {results.slice(0, 8).map((game) => {
-            const tag = toTag(game);
-            const isSelected = selectedKeys.has(normalizeGameName(game.name));
-            return (
-              <button key={`${game.source ?? "r"}-${game.id}-${game.name}`} className={`game-result glass ${isSelected ? "selected" : ""}`} onClick={() => toggle(tag)}>
-                <ResultCover url={tag.coverUrl} />
-                <span className="grow ellipsis" style={{ fontSize: 16, fontWeight: 600 }}>
-                  {game.name}
-                </span>
-                {isSelected ? <SelectedDot size={22} /> : <PlusCircle size={22} className="secondary" />}
-              </button>
-            );
-          })}
-          {showCustom && (
-            <button className="game-result glass" onClick={() => toggle({ name: custom! })}>
-              <span className="result-cover">
-                <PlusCircle size={16} color="var(--primary)" />
-              </span>
-              <span className="grow ellipsis" style={{ fontSize: 16, fontWeight: 600 }}>
-                {t("game.search.add", custom!)}
-              </span>
-            </button>
+          {failed && (
+            <p className="picker-note warn">
+              <AlertTriangle size={13} /> {t("game.search.catalog.unavailable")}
+            </p>
           )}
-          {!loading && results.length === 0 && (
-            <span className="secondary" style={{ fontSize: 14, paddingTop: 4 }}>
-              {t("game.search.empty")}
-            </span>
-          )}
+          {searching && <p className="picker-note">{t("game.search.custom.hint")}</p>}
         </div>
       )}
-
-      <div className="col" style={{ gap: 5, fontSize: 12 }}>
-        {failed && (
-          <span className="row" style={{ gap: 5, color: "var(--orange)" }}>
-            <AlertTriangle size={12} /> {t("game.search.catalog.unavailable")}
-          </span>
-        )}
-        <span className="secondary">{t("game.search.custom.hint")}</span>
-      </div>
     </div>
   );
 }
 
-function ResultCover({ url }: { url?: string | null }) {
-  const [failed, setFailed] = useState(false);
-  return <span className="result-cover">{url && !failed ? <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} /> : <Gamepad2 size={13} color="var(--primary)" />}</span>;
+/** A SearchInput with a spinner over its right end while a search runs (the field has no slot for one). */
+export function SearchSpinner({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return (
+    <div className="gp-search" data-busy={busy || undefined}>
+      {children}
+      {busy && (
+        <span className="gp-search-spin">
+          <Spinner size={16} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The picked games as cover tiles, each with a glass remove button; a new one slides in at the end and is scrolled into view. */
+const PickedStrip = memo(function PickedStrip({ selected, onRemove }: { selected: GameTag[]; onRemove(tag: GameTag): void }) {
+  const t = useT();
+  const strip = useRef<HTMLDivElement>(null);
+  const count = useRef(selected.length);
+  useEffect(() => {
+    const grew = selected.length > count.current;
+    count.current = selected.length;
+    if (grew) strip.current?.scrollTo({ left: strip.current.scrollWidth, behavior: "smooth" });
+  }, [selected.length]);
+  return (
+    <div className="picked-strip" ref={strip} role="list">
+      <AnimatePresence initial={false} mode="popLayout">
+        {selected.map((game) => (
+          <motion.div
+            layout
+            key={normalizeGameName(game.name)}
+            className="picked-tile"
+            role="listitem"
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            transition={{ type: "spring", stiffness: 460, damping: 34 }}
+          >
+            <GameArt name={game.name} src={game.coverUrl} className="art" />
+            <span className="shade" />
+            <span className="name">{game.name}</span>
+            {/* On the cover art in both themes: dark glass. */}
+            <GlassIconButton className="gp-remove gp-frost" data-theme="dark" size={26} icon={<X strokeWidth={3} />} onClick={() => onRemove(game)} aria-label={t("game.picker.remove", game.name)} />
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+});
+
+/** List key of a search or popular result: catalog entries all have id 0, so the name is part of it. */
+export function gameKey(game: GameSearchResult): string {
+  return `${game.source ?? "r"}-${game.id}-${normalizeGameName(game.name)}`;
+}
+
+/** A game as a cover card: artwork (or initials), title, year and source, and the picked state. */
+function CoverCard({ game, selected, onClick }: { game: GameSearchResult; selected: boolean; onClick(): void }) {
+  const t = useT();
+  const meta = [game.released?.slice(0, 4), game.source ? t(`game.picker.source.${game.source}`) : null].filter(Boolean).join(" · ");
+  return (
+    <motion.button
+      className={`cover-card ${selected ? "selected" : ""}`}
+      aria-pressed={selected}
+      onClick={onClick}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: "easeOut" }}
+    >
+      <span className="cover">
+        <GameArt name={game.name} src={game.backgroundImage} />
+        <span className="mark">
+          {selected ? (
+            <SelectedDot size={24} />
+          ) : (
+            <span className="add">
+              <Plus size={14} strokeWidth={3} />
+            </span>
+          )}
+        </span>
+      </span>
+      <span className="title">{game.name}</span>
+      {meta && <span className="meta">{meta}</span>}
+    </motion.button>
+  );
+}
+
+function CoverSkeletons({ count }: { count: number }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, index) => (
+        <span key={index} className="cover-card skeleton" aria-hidden>
+          <span className="cover shimmer" />
+          <span className="line shimmer" />
+          <span className="line short shimmer" />
+        </span>
+      ))}
+    </>
+  );
 }

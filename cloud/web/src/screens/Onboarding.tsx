@@ -1,22 +1,32 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { AtSign, ChevronLeft, Circle, Image as ImageIcon, PlusCircle, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { AtSign, Camera, ChevronLeft, Circle, ImagePlus, Plus, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  AVATAR_PRESETS,
+  AVATAR_PRESET_PREFIX,
   LIMITS,
   PLATFORMS,
   SUBSCRIPTION_SERVICES,
   normalizeGameName,
+  sanitizePickedAvatar,
   sanitizeUsername,
   suggestUsername,
   type GameTag,
   type Platform,
 } from "@unishare/shared";
 import { useApp } from "../app/store";
-import { api, compressImage } from "../lib/api";
+import { api } from "../lib/api";
 import { errorMessage, useT } from "../i18n/i18n";
 import { platform } from "../platform/platform";
-import { Avatar, BrandIcon, PlatformBadge, SelectedDot, Spinner } from "../components/ui";
-import { GamePicker } from "../components/GamePicker";
+import { Avatar, BrandIcon, GlassButton, GlassIconButton, PlatformBadge, PresetAvatar, SelectedDot, Spinner, platformName } from "../components/ui";
+import { PlatformLibrary, commitHandles, handlesFromProfile, type LibraryList, type LibraryView } from "../components/PlatformLibrary";
+import { AvatarPickerSheet, type AvatarChoice } from "./AvatarPickerSheet";
+import { useEditDraft } from "./EditProfileSheet";
+import { LibrarySheet } from "./LibrarySheets";
+import { SteamImportSheet } from "./SteamImportSheet";
+
+/** One-tap picks on the avatar step; the picker has the rest. */
+const QUICK_PRESETS = AVATAR_PRESETS.slice(0, 5);
 
 const STEPS = ["username", "avatar", "platform", "games", "skills", "subscriptions"] as const;
 type Step = (typeof STEPS)[number];
@@ -47,13 +57,18 @@ export function Onboarding() {
   const [avatarFile, setAvatarFile] = useState<Blob | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [platforms, setPlatforms] = useState<Platform[]>(profile.platforms);
-  const [activePlatform, setActivePlatform] = useState<Platform | null>(profile.platforms[0] ?? null);
-  const [games, setGames] = useState<Partial<Record<Platform, GameTag[]>>>({});
+  // The platform cards and their sheets work on the edit draft: games and handles are kept there.
+  useState(() => {
+    useEditDraft.setState({ platforms: PLATFORMS.filter((id) => profile.platforms.includes(id)), games: {}, wanted: [], handles: handlesFromProfile(profile.platformAccounts) });
+    return null;
+  });
+  const steamImport = useApp((state) => Boolean(state.config?.steamImport));
+  const [librarySheet, setLibrarySheet] = useState<{ view: LibraryView; list: LibraryList } | "steam" | null>(null);
   const [skills, setSkills] = useState<string[]>(profile.skills);
   const [skillInput, setSkillInput] = useState("");
   const [subscriptions, setSubscriptions] = useState<string[]>(profile.subscriptions.map((sub) => sub.name));
   const [saving, setSaving] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [avatarPicker, setAvatarPicker] = useState(false);
 
   const step = STEPS[stepIndex];
   const isLast = stepIndex === STEPS.length - 1;
@@ -72,8 +87,8 @@ export function Onboarding() {
   }, [avatarFile]);
 
   useEffect(() => {
-    if (!activePlatform || !platforms.includes(activePlatform)) setActivePlatform(platforms[0] ?? null);
-  }, [platforms, activePlatform]);
+    useEditDraft.setState({ platforms: PLATFORMS.filter((id) => platforms.includes(id)) });
+  }, [platforms]);
 
   const canContinue = useMemo(() => {
     if (step === "username") return Boolean(sanitizeUsername(username));
@@ -95,6 +110,8 @@ export function Onboarding() {
       if (!available) return setUsernameError(t("error.username_taken"));
       setUsernameError(null);
     }
+    // A handle that is still being typed is saved before moving on; a bad one says why.
+    if (step === "games" && !(await commitHandles(platforms))) return;
     if (isLast) return void finish();
     go(1);
   };
@@ -102,10 +119,17 @@ export function Onboarding() {
   const finish = async () => {
     setSaving(true);
     try {
-      let finalAvatar = avatarUrl;
-      if (avatarFile) finalAvatar = (await api.uploadAvatar(await compressImage(avatarFile, 800))).avatarUrl;
+      // Presets and game art are saved through their own endpoint; PATCH only takes photo URLs.
+      const avatarPatch: { avatarUrl?: string | null } = {};
+      // The picker already compressed the photo.
+      if (avatarFile) avatarPatch.avatarUrl = (await api.uploadAvatar(avatarFile)).avatarUrl;
+      else if (avatarUrl !== profile.avatarUrl) {
+        if (avatarUrl && sanitizePickedAvatar(avatarUrl)) await api.pickAvatar(avatarUrl);
+        else avatarPatch.avatarUrl = avatarUrl;
+      }
       const platformGames: Partial<Record<Platform, string[]>> = {};
       const gameMetadata: Record<string, GameTag> = {};
+      const games = useEditDraft.getState().games;
       for (const selected of platforms) {
         const tags = games[selected] ?? [];
         if (tags.length) platformGames[selected] = tags.map((tag) => tag.name);
@@ -113,7 +137,7 @@ export function Onboarding() {
       }
       const updated = await api.updateMe({
         username: sanitizeUsername(username)!,
-        avatarUrl: finalAvatar,
+        ...avatarPatch,
         platforms,
         platformGames,
         gameMetadata,
@@ -136,14 +160,11 @@ export function Onboarding() {
     }
   };
 
-  const toggleGame = (tag: GameTag) => {
-    if (!activePlatform) return;
-    setGames((current) => {
-      const list = current[activePlatform] ?? [];
-      const key = normalizeGameName(tag.name);
-      const exists = list.some((game) => normalizeGameName(game.name) === key);
-      return { ...current, [activePlatform]: exists ? list.filter((game) => normalizeGameName(game.name) !== key) : [...list, tag] };
-    });
+  const chooseAvatar = (choice: AvatarChoice) => {
+    if (choice.kind === "file") return setAvatarFile(choice.blob);
+    setAvatarFile(null);
+    setAvatarPreview(null);
+    setAvatarUrl(choice.url);
   };
 
   const addSkill = () => {
@@ -153,8 +174,6 @@ export function Onboarding() {
     setSkills([...skills, value]);
     setSkillInput("");
   };
-
-  const platformTabs = PLATFORMS.filter((id) => platforms.includes(id));
 
   return (
     <div className="onboarding">
@@ -179,7 +198,8 @@ export function Onboarding() {
 
             {step === "username" && (
               <div className="col" style={{ gap: 16, alignItems: "center" }}>
-                <label className={`field glass ${sanitizeUsername(username) ? "gradient-border" : ""}`} style={{ width: "100%" }}>
+                {/* glisse's field look in CSS (glass-profile.css: gp-glass), as tall as Next under it. */}
+                <label className={`field gp-field gp-glass ${sanitizeUsername(username) ? "gradient-border" : ""}`} style={{ width: "100%" }}>
                   <AtSign size={18} className="secondary" />
                   <input
                     value={username}
@@ -206,28 +226,55 @@ export function Onboarding() {
             )}
 
             {step === "avatar" && (
-              <div className="col" style={{ alignItems: "center", gap: 24 }}>
-                <span className="gradient-border" style={{ borderRadius: "50%", padding: 3 }}>
-                  <Avatar url={avatarPreview ?? avatarUrl} size={140} />
+              <div className="col" style={{ alignItems: "center", gap: 22 }}>
+                <span className="gp-pic">
+                  <button className="onboarding-avatar" onClick={() => setAvatarPicker(true)} aria-label={t("avatar.choose")}>
+                    <span className="gradient-border" style={{ borderRadius: "50%", padding: 3, display: "flex" }}>
+                      <Avatar url={avatarPreview ?? avatarUrl} name={username} size={140} />
+                    </span>
+                  </button>
+                  {/* The photo's own button already says this: the badge only adds a bigger target to tap. */}
+                  <GlassIconButton
+                    className="gp-camera large gp-flat"
+                    size={40}
+                    variant="filled"
+                    icon={<Camera strokeWidth={2.4} />}
+                    onClick={() => setAvatarPicker(true)}
+                    aria-label={t("avatar.choose")}
+                    aria-hidden
+                    tabIndex={-1}
+                  />
                 </span>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) setAvatarFile(file);
-                    event.target.value = "";
-                  }}
-                />
-                <button className="glass row" style={{ gap: 8, padding: "14px 24px", borderRadius: 14, color: "var(--accent-text)", fontSize: 15, fontWeight: 500 }} onClick={() => fileInput.current?.click()}>
-                  <ImageIcon size={18} /> {t("profile.change.avatar")}
-                </button>
+                <div className="quick-presets" role="group" aria-label={t("avatar.presets")}>
+                  {QUICK_PRESETS.map((preset) => {
+                    const value = `${AVATAR_PRESET_PREFIX}${preset.id}`;
+                    const selected = !avatarFile && avatarUrl === value;
+                    return (
+                      <button
+                        key={preset.id}
+                        className={`avatar-tile ${selected ? "selected" : ""}`}
+                        aria-pressed={selected}
+                        aria-label={t(`avatar.preset.${preset.id}`)}
+                        onClick={() => {
+                          platform.haptic("selection");
+                          chooseAvatar({ kind: "url", url: value });
+                        }}
+                      >
+                        <span className="disc">
+                          <PresetAvatar preset={preset} size={52} />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <GlassButton accent className="gp-choose gp-flat" icon={<ImagePlus />} onClick={() => setAvatarPicker(true)}>
+                  {t("avatar.choose")}
+                </GlassButton>
                 {platformPhoto && (avatarFile || avatarUrl !== platformPhoto) && (
-                  <button
-                    className="btn-plain"
-                    style={{ fontSize: 15 }}
+                  <GlassButton
+                    small
+                    accent
+                    className="gp-flat"
                     onClick={() => {
                       setAvatarFile(null);
                       setAvatarPreview(null);
@@ -235,10 +282,10 @@ export function Onboarding() {
                     }}
                   >
                     {t("onboarding.avatar.platform")}
-                  </button>
+                  </GlassButton>
                 )}
                 <span className="secondary" style={{ fontSize: 13, textAlign: "center" }}>
-                  {t("onboarding.title.avatar")}
+                  {t("avatar.onboarding.hint")}
                 </span>
               </div>
             )}
@@ -259,7 +306,7 @@ export function Onboarding() {
                     >
                       <PlatformBadge platform={id} size={32} />
                       <span className="grow ellipsis" style={{ fontSize: 15, fontWeight: 500 }}>
-                        {id}
+                        {platformName(id)}
                       </span>
                       {selected ? <SelectedDot size={22} /> : <Circle size={22} strokeWidth={1.6} className="secondary" />}
                     </button>
@@ -268,41 +315,32 @@ export function Onboarding() {
               </div>
             )}
 
-            {step === "games" && activePlatform && (
-              <div className="col" style={{ gap: 16 }}>
-                <div className="h-scroll" style={{ margin: 0, padding: "0 2px", gap: 8 }}>
-                  {platformTabs.map((id) => (
-                    <button key={id} className={`platform-tab ${id === activePlatform ? "active" : ""}`} style={{ padding: "9px 14px" }} onClick={() => setActivePlatform(id)}>
-                      <PlatformBadge platform={id} size={16} /> {id}
-                      {(games[id]?.length ?? 0) > 0 && <span className="count">{games[id]!.length}</span>}
-                    </button>
-                  ))}
-                </div>
-                <GamePicker key={activePlatform} selected={games[activePlatform] ?? []} onToggle={toggleGame} limit={LIMITS.gamesPerPlatform} />
+            {step === "games" && (
+              <div className="col" style={{ gap: 14 }}>
+                <p className="edit-hint" style={{ margin: "-12px 2px 0" }}>
+                  {t("lib.onboarding.hint")}
+                </p>
+                <PlatformLibrary onOpen={(view, list) => setLibrarySheet({ view, list })} onSteamImport={steamImport ? () => setLibrarySheet("steam") : undefined} />
               </div>
             )}
 
             {step === "skills" && (
               <div className="col" style={{ gap: 16 }}>
                 <form
-                  className="field glass"
+                  className="field gp-field gp-glass with-action"
                   onSubmit={(event) => {
                     event.preventDefault();
                     addSkill();
                   }}
                 >
                   <input value={skillInput} onChange={(event) => setSkillInput(event.target.value)} placeholder={t("onboarding.skills.placeholder")} maxLength={40} />
-                  <button type="submit" aria-label="add" style={{ display: "flex", color: "var(--primary)" }}>
-                    <PlusCircle size={24} fill="currentColor" color="var(--bg)" />
-                  </button>
+                  <GlassIconButton type="submit" variant="filled" className="gp-flat" size={36} icon={<Plus strokeWidth={2.8} />} aria-label={t("skills.add")} />
                 </form>
                 <div className="flow">
                   {skills.map((skill) => (
-                    <span key={skill} className="chip" style={{ background: "color-mix(in srgb, var(--primary) 20%, transparent)", fontSize: 14 }}>
+                    <span key={skill} className="chip gp-chip" style={{ background: "color-mix(in srgb, var(--primary) 20%, transparent)", fontSize: 14 }}>
                       {skill}
-                      <button onClick={() => setSkills(skills.filter((item) => item !== skill))} aria-label={t("delete")} style={{ display: "flex" }} className="secondary">
-                        <X size={12} strokeWidth={3} />
-                      </button>
+                      <GlassIconButton className="gp-chip-x gp-flat" size={24} icon={<X strokeWidth={3} />} onClick={() => setSkills(skills.filter((item) => item !== skill))} aria-label={t("delete")} />
                     </span>
                   ))}
                 </div>
@@ -338,20 +376,28 @@ export function Onboarding() {
       </div>
 
       <div className="row onboarding-nav">
-        {stepIndex > 0 && (
-          <button className="glass center" style={{ width: 52, height: 52, borderRadius: 14, flexShrink: 0 }} onClick={() => go(-1)} aria-label={t("back")}>
-            <ChevronLeft size={22} strokeWidth={2.6} />
-          </button>
-        )}
-        <button className="btn-primary" disabled={!canContinue || saving} onClick={() => void next()}>
+        {stepIndex > 0 && <GlassIconButton className="gp-flat" size={54} icon={<ChevronLeft strokeWidth={2.6} />} onClick={() => go(-1)} aria-label={t("back")} />}
+        <GlassButton variant="filled" className="gp-cta gp-flat" disabled={!canContinue || saving} onClick={() => void next()}>
           {saving ? <Spinner size={20} /> : isLast ? t("onboarding.complete") : t("next")}
-        </button>
+        </GlassButton>
         {step === "games" && (
-          <button className="btn-plain secondary" style={{ fontSize: 14, flexShrink: 0 }} onClick={() => go(1)}>
+          <GlassButton className="gp-cta gp-secondary gp-skip gp-flat" onClick={() => go(1)}>
             {t("skip")}
-          </button>
+          </GlassButton>
         )}
       </div>
+
+      {/* Overlays live in the main shell, which onboarding does not have yet: the picker is drawn here. */}
+      <AnimatePresence>
+        {avatarPicker && <AvatarPickerSheet current={avatarPreview ?? avatarUrl} onChoose={chooseAvatar} onClose={() => setAvatarPicker(false)} />}
+      </AnimatePresence>
+      <AnimatePresence>
+        {librarySheet === "steam" ? (
+          <SteamImportSheet key="steam" onClose={() => setLibrarySheet(null)} />
+        ) : (
+          librarySheet && <LibrarySheet key={`${librarySheet.view}-${librarySheet.list}`} view={librarySheet.view} list={librarySheet.list} onClose={() => setLibrarySheet(null)} />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

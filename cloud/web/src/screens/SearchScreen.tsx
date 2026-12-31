@@ -1,13 +1,14 @@
 // In-app search, laid out like the App Store screenshots
 // (docs/assets/store-mockups/iphone-4.jpg and iphone-5.jpg).
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronRight, Clock3, Search, Sparkles, Star, X } from "lucide-react";
+import { ChevronRight, Clock3, Star } from "lucide-react";
+import { IconSearch } from "../components/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PLATFORMS, PLATFORM_INFO, type GameDetails, type GameSearchResult, type GameTag, type Platform, type ProfileCard, type SearchResults } from "@unishare/shared";
 import { api } from "../lib/api";
 import { collapseOnScroll, useApp } from "../app/store";
 import { useT } from "../i18n/i18n";
-import { Avatar, PlatformBadgeRow, gameInitials, PlatformGlyph, Sheet, Spinner, platformColor } from "../components/ui";
+import { Avatar, PlatformBadgeRow, gameInitials, PlatformGlyph, SearchInput, Sheet, Spinner, platformColor, platformName } from "../components/ui";
 
 const popularCache: { games: GameSearchResult[] | null } = { games: null };
 
@@ -71,29 +72,23 @@ export function SearchScreen() {
   return (
     <div className="screen" onScroll={onScroll}>
       <div className="container px">
-        <h1 className="hero-title">
-          {t("search.title.lead")} <em>{t("search.title.accent")}</em>
-        </h1>
-        <p className="secondary" style={{ margin: "0 0 18px", fontSize: 17, fontWeight: 600, lineHeight: 1.3 }}>
-          {t("search.subtitle")}
-        </p>
-        <label className="search-field glass">
-          <Search size={20} strokeWidth={2.4} />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("search.placeholder")}
-            enterKeyHint="search"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-          {query && (
-            <button className="icon-circle" style={{ width: 22, height: 22 }} onClick={() => setQuery("")} aria-label={t("common.close")}>
-              <X size={13} strokeWidth={3} />
-            </button>
-          )}
-        </label>
+        <h1 className="hero-title">{t("search")}</h1>
+        <SearchInput
+          large
+          className="g-search-screen-field"
+          value={query}
+          onChange={setQuery}
+          placeholder={t("search.placeholder")}
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          // A search input empties itself on Escape; this field never did, so the query stays (an
+          // open sheet still closes on Escape).
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !useApp.getState().overlays.length) event.preventDefault();
+          }}
+        />
 
         <AnimatePresence mode="wait" initial={false}>
           {showResults ? (
@@ -107,7 +102,6 @@ export function SearchScreen() {
                 <>
                   <div className="section-head">
                     <h2>{t("search.popular")}</h2>
-                    <Sparkles size={24} color="var(--accent-text)" fill="var(--accent-text)" />
                   </div>
                   {rows.length ? (
                     <div className="col" style={{ gap: 12 }}>
@@ -124,12 +118,7 @@ export function SearchScreen() {
               )}
 
               <div className="section-head" style={{ marginTop: 30 }}>
-                <div>
-                  <h2>{t("search.platforms")}</h2>
-                  <p className="secondary" style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 600, maxWidth: 320 }}>
-                    {t("search.platforms.subtitle")}
-                  </p>
-                </div>
+                <h2>{t("search.platforms")}</h2>
               </div>
               <div className="platform-grid">
                 {PLATFORMS.map((id) => (
@@ -185,7 +174,7 @@ function PlatformTile({ platform: id, onClick }: { platform: Platform; onClick()
         <PlatformGlyph platform={id} size={24} />
       </span>
       <span className="text">
-        <span className="name">{id}</span>
+        <span className="name">{platformName(id)}</span>
         <span className="kind">{t(`platform.kind.${id}`)}</span>
       </span>
       <ChevronRight size={16} strokeWidth={2.6} className="chev" />
@@ -211,7 +200,7 @@ function SearchResultsView({ results, searching, onGame }: { results: SearchResu
       </div>
     ) : (
       <div className="empty" style={{ paddingTop: 70 }}>
-        <Search size={44} className="secondary" />
+        <IconSearch size={44} strokeWidth={1.6} className="secondary" />
         <h3>{t("search.empty")}</h3>
         <p>{t("search.empty.subtitle")}</p>
       </div>
@@ -264,7 +253,7 @@ export function UserList({ users }: { users: ProfileCard[] }) {
         <div key={user.uid}>
           {index > 0 && <div className="divider" style={{ marginLeft: 76 }} />}
           <button className="list-row" onClick={() => push({ type: "profile", uid: user.uid, card: user })}>
-            <Avatar url={user.avatarUrl} size={48} online={user.isOnline} />
+            <Avatar url={user.avatarUrl} name={user.username} size={48} online={user.isOnline} />
             <div className="grow">
               <div className="ellipsis" style={{ fontWeight: 700, fontSize: 16 }}>
                 @{user.username}
@@ -370,7 +359,7 @@ export function GameSheet({ game }: { game: GameTag }) {
             <UserList users={players} />
           ) : (
             <div className="secondary" style={{ fontSize: 15 }}>
-              {t("search.players.empty")}
+              {t("game.players.empty")}
             </div>
           )}
         </div>
@@ -392,7 +381,7 @@ export function PlatformSheet({ platformId }: { platformId: Platform }) {
   }, [platformId]);
   const color = platformColor(platformId);
   return (
-    <Sheet title={platformId}>
+    <Sheet title={platformName(platformId)}>
       <div className="container" style={{ padding: "4px 16px 0" }}>
         <div className="col" style={{ alignItems: "center", gap: 12, margin: "8px 0 24px" }}>
           <span className="tile-icon" style={{ width: 88, height: 88, borderRadius: 24, display: "flex", alignItems: "center", justifyContent: "center", background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}>

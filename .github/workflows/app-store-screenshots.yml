@@ -3,6 +3,9 @@ name: Capture App Store Screenshots
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   screenshots:
     runs-on: macos-26
@@ -17,7 +20,7 @@ jobs:
             preferred: iPad Pro 13-inch (M5)
             fallback: iPad Pro 13-inch (M4)
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Install tooling
         run: brew install xcodegen jq
       - name: Create build configuration
@@ -66,7 +69,7 @@ jobs:
             --path "Results-$SHOT_FAMILY.xcresult" \
             --output-path "screenshots/$SHOT_FAMILY"
           find "screenshots/$SHOT_FAMILY" -type f -name '*.png' -print
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: app-store-screenshots-${{ matrix.family }}
           path: screenshots/${{ matrix.family }}/*.png

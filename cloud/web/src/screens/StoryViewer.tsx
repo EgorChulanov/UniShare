@@ -1,27 +1,80 @@
 // Port of CommunityStoryViewer in UniShare/Features/Chat/CommunityStoriesView.swift.
 // Tapping the right / left side moves between the stories of the rail.
 import { motion, useIsPresent } from "framer-motion";
-import { ChevronLeft, ChevronRight, Gamepad2, Heart, Link2, ShieldCheck, Sparkles, User, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Link2, User, X } from "lucide-react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { parseAnyLink } from "@unishare/shared";
 import { useApp } from "../app/store";
 import { mediaUrl } from "../lib/api";
 import { platform } from "../platform/platform";
+import { useT } from "../i18n/i18n";
+import { GlassButton, GlassIconButton } from "../components/ui";
+import { IconGames, IconLike, IconSafety, Logo } from "../components/icons";
 import { useStories } from "./FeedScreen";
 
 const STORY_MS = 7000;
 
 export function StoryGlyph({ symbol, size = 22 }: { symbol: string; size?: number }) {
   const value = symbol.toLowerCase();
-  if (value.includes("shield")) return <ShieldCheck size={size} strokeWidth={2.4} />;
-  if (value.includes("heart")) return <Heart size={size} strokeWidth={2.4} fill="currentColor" />;
-  if (value.includes("person") || value.includes("user")) return <User size={size} strokeWidth={2.4} fill="currentColor" />;
-  if (value.includes("link")) return <Link2 size={size} strokeWidth={2.4} />;
-  if (value.includes("game")) return <Gamepad2 size={size} strokeWidth={2.4} />;
-  return <Sparkles size={size} strokeWidth={2.4} fill="currentColor" />;
+  if (value.includes("shield")) return <IconSafety size={size} />;
+  if (value.includes("heart")) return <IconLike size={size} filled />;
+  if (value.includes("person") || value.includes("user")) return <User size={size} strokeWidth={2} />;
+  if (value.includes("link")) return <Link2 size={size} strokeWidth={2} />;
+  if (value.includes("game")) return <IconGames size={size} />;
+  return <Logo size={size} />;
 }
 
+// The viewer re-renders on every frame for its progress bar, and glisse glass re-measures itself on
+// every render, so its glass buttons are memoised and take only stable props.
+
+const StoryClose = memo(function StoryClose({ label, onClose }: { label: string; onClose(): void }) {
+  return <GlassIconButton size={36} className="g-story-close" icon={<X strokeWidth={3} />} onClick={onClose} aria-label={label} />;
+});
+
+/** The arrows beside the stage on desktop. */
+const StoryArrow = memo(function StoryArrow({ delta, label, disabled, onGo }: { delta: 1 | -1; label: string; disabled?: boolean; onGo(delta: number): void }) {
+  return (
+    <GlassIconButton
+      size={52}
+      className="g-story-nav"
+      icon={delta < 0 ? <ChevronLeft strokeWidth={2.6} /> : <ChevronRight strokeWidth={2.6} />}
+      style={{ ["--g-icon" as string]: "26px" }}
+      onClick={() => onGo(delta)}
+      disabled={disabled}
+      aria-label={label}
+    />
+  );
+});
+
+/**
+ * The accent, darkened only as far as its label needs to read on the white button (4.5:1): the
+ * orange and lilac accents are 2.4:1 and 3.9:1 as they are. Worked out here rather than with
+ * color-mix(), which older WebViews lack, and the label would then inherit white.
+ */
+function readableOnWhite(hex: string): string {
+  const rgb = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  if (rgb.some(Number.isNaN)) return "#1a1440";
+  const luminance = (channels: number[]) =>
+    channels.reduce((sum, value, i) => {
+      const c = value / 255;
+      return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    }, 0);
+  let shade = rgb;
+  for (let k = 0.95; k > 0 && 1.05 / (luminance(shade) + 0.05) < 4.6; k -= 0.05) shade = rgb.map((value) => Math.round(value * k));
+  return `rgb(${shade.join(", ")})`;
+}
+
+/** `accent` is the story's hex colour without the #. */
+const StoryCta = memo(function StoryCta({ title, accent, onOpen }: { title: string; accent: string; onOpen(): void }) {
+  return (
+    <GlassButton className="g-story-cta" tint={readableOnWhite(accent)} onClick={onOpen}>
+      {title}
+    </GlassButton>
+  );
+});
+
 export function StoryViewer({ index: initial }: { index: number }) {
+  const t = useT();
   const stories = useStories((state) => state.stories);
   const markViewed = useStories((state) => state.markViewed);
   const pop = useApp((state) => state.pop);
@@ -81,6 +134,11 @@ export function StoryViewer({ index: initial }: { index: number }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  // Stable handlers for the memoised buttons, calling this render's go / cta.
+  const actions = useRef({ go: (_delta: number) => {}, cta: () => {} });
+  const onGo = useCallback((delta: number) => actions.current.go(delta), []);
+  const onCta = useCallback(() => actions.current.cta(), []);
+
   if (!story) return null;
   const accent = `#${story.accentHex}`;
   const image = mediaUrl(story.imageUrl);
@@ -111,19 +169,21 @@ export function StoryViewer({ index: initial }: { index: number }) {
     else if (/^https?:\/\//.test(story.ctaUrl)) platform.openLink(story.ctaUrl);
   };
 
+  actions.current = { go, cta };
+
   return (
     <motion.div
       className="story-viewer"
+      // Always dark, so its glass is dark glass in the light theme too.
+      data-theme="dark"
       style={{ ["--story-accent" as string]: accent }}
       initial={{ y: "100%" }}
       animate={{ y: 0 }}
       exit={{ y: "100%" }}
       transition={{ type: "spring", stiffness: 380, damping: 40 }}
     >
-      <button className="story-backdrop" onClick={pop} aria-label="close" tabIndex={-1} />
-      <button className="story-nav prev" onClick={() => go(-1)} disabled={index === 0} aria-label="previous">
-        <ChevronLeft size={26} strokeWidth={2.6} />
-      </button>
+      <button className="story-backdrop" onClick={pop} aria-label={t("common.close")} tabIndex={-1} />
+      <StoryArrow delta={-1} label={t("story.previous")} disabled={index === 0} onGo={onGo} />
       <div
         className="story-stage"
         // A plain accent stays where color-mix() is unsupported and drops the whole gradient value;
@@ -160,14 +220,12 @@ export function StoryViewer({ index: initial }: { index: number }) {
               <StoryGlyph symbol={story.symbol} size={15} /> UniShare
             </span>
             <span className="grow" />
-            <button className="story-close" onClick={pop} aria-label="close">
-              <X size={15} strokeWidth={3} />
-            </button>
+            <StoryClose label={t("common.close")} onClose={pop} />
           </div>
 
           <div style={{ position: "relative", flex: 1 }}>
-            <button style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "35%" }} onClick={() => go(-1)} aria-label="previous" />
-            <button style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "65%" }} onClick={() => go(1)} aria-label="next" />
+            <button style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "35%" }} onClick={() => go(-1)} aria-label={t("story.previous")} />
+            <button style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "65%" }} onClick={() => go(1)} aria-label={t("story.next")} />
           </div>
 
           <motion.div key={story.id} initial={{ y: 18, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 28 }}>
@@ -177,17 +235,11 @@ export function StoryViewer({ index: initial }: { index: number }) {
             <h1 style={{ fontSize: 34, fontWeight: 800, margin: 0, lineHeight: 1.1 }}>{story.title}</h1>
             <div style={{ fontSize: 17, fontWeight: 600, color: "rgba(255,255,255,0.82)", marginTop: 10 }}>{story.subtitle}</div>
             <p style={{ fontSize: 15, fontWeight: 500, color: "rgba(255,255,255,0.78)", lineHeight: 1.6, margin: "18px 0 0" }}>{story.body}</p>
-            {story.ctaTitle && story.ctaUrl && (
-              <button className="story-cta" style={{ color: accent }} onClick={cta}>
-                {story.ctaTitle}
-              </button>
-            )}
+            {story.ctaTitle && story.ctaUrl && <StoryCta title={story.ctaTitle} accent={story.accentHex} onOpen={onCta} />}
           </motion.div>
         </div>
       </div>
-      <button className="story-nav next" onClick={() => go(1)} aria-label="next">
-        <ChevronRight size={26} strokeWidth={2.6} />
-      </button>
+      <StoryArrow delta={1} label={t("story.next")} onGo={onGo} />
     </motion.div>
   );
 }

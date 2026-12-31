@@ -1,6 +1,6 @@
 // Out-of-app notifications: a Telegram bot message or a VK community message
 // with a button that opens UniShare right on the relevant chat.
-import { encodeDeepLink, webLink, type DeepLink } from "@unishare/shared";
+import { encodeDeepLink, webLink, type DeepLink, type InviteTierId } from "@unishare/shared";
 import { config } from "./config";
 import { query } from "./db";
 import { isConnected } from "./realtime";
@@ -9,34 +9,42 @@ import { sendVkNotification } from "./bot/vk";
 
 type Language = "ru" | "en" | "uk" | "be";
 
-const TEXT: Record<Language, Record<"match" | "message" | "request" | "open" | "photo", string>> = {
+const TEXT: Record<Language, Record<"match" | "message" | "request" | "open" | "photo" | "referral" | "referralTier", string>> = {
   ru: {
-    match: "🎮 Новый мэтч с {name}! Напишите первым.",
-    message: "💬 {name}: {text}",
-    request: "❤️ {name} хочет сыграть вместе. Ответьте на заявку в UniShare.",
+    match: "Мэтч с {name}. Чат открыт, можно писать.",
+    message: "{name}: {text}",
+    request: "Твою анкету лайкнули: {name}.",
     open: "Открыть UniShare",
-    photo: "📷 Фото",
+    photo: "Фото",
+    referral: "{name} теперь в UniShare по твоей ссылке. Плюс 3 дня буста анкеты.",
+    referralTier: "{name} теперь в UniShare по твоей ссылке. У тебя новый значок на анкете: «{tier}».",
   },
   en: {
-    match: "🎮 New match with {name}! Say hi first.",
-    message: "💬 {name}: {text}",
-    request: "❤️ {name} wants to play together. Reply in UniShare.",
+    match: "Matched with {name}. The chat is open.",
+    message: "{name}: {text}",
+    request: "{name} liked your profile.",
     open: "Open UniShare",
-    photo: "📷 Photo",
+    photo: "Photo",
+    referral: "{name} joined UniShare through your link. 3 more days of profile boost.",
+    referralTier: "{name} joined UniShare through your link. New badge on your card: “{tier}”.",
   },
   uk: {
-    match: "🎮 Новий метч з {name}! Напишіть першим.",
-    message: "💬 {name}: {text}",
-    request: "❤️ {name} хоче зіграти разом. Відповідайте в UniShare.",
+    match: "Метч із {name}. Чат відкрито, можна писати.",
+    message: "{name}: {text}",
+    request: "Твою анкету лайкнули: {name}.",
     open: "Відкрити UniShare",
-    photo: "📷 Фото",
+    photo: "Фото",
+    referral: "{name} тепер в UniShare за твоїм посиланням. Плюс 3 дні бусту анкети.",
+    referralTier: "{name} тепер в UniShare за твоїм посиланням. У тебе новий значок на анкеті: «{tier}».",
   },
   be: {
-    match: "🎮 Новы мэтч з {name}! Напішыце першым.",
-    message: "💬 {name}: {text}",
-    request: "❤️ {name} хоча згуляць разам. Адкажыце ў UniShare.",
+    match: "Мэтч з {name}. Чат адкрыты, можна пісаць.",
+    message: "{name}: {text}",
+    request: "Тваю анкету лайкнулі: {name}.",
     open: "Адкрыць UniShare",
-    photo: "📷 Фота",
+    photo: "Фота",
+    referral: "{name} цяпер у UniShare па тваёй спасылцы. Плюс 3 дні буста анкеты.",
+    referralTier: "{name} цяпер у UniShare па тваёй спасылцы. У цябе новы значок на анкеце: «{tier}».",
   },
 };
 
@@ -65,7 +73,7 @@ async function recipient(userId: string): Promise<Recipient | null> {
 const lastMessageNotice = new Map<string, number>();
 const MESSAGE_NOTICE_INTERVAL = 5 * 60_000;
 
-async function deliver(userId: string, render: (t: (typeof TEXT)["ru"]) => string, link: DeepLink): Promise<void> {
+async function deliver(userId: string, render: (t: (typeof TEXT)["ru"]) => string, link: DeepLink, channels = { vk: true }): Promise<void> {
   const target = await recipient(userId);
   if (!target) return;
   const t = TEXT[target.language] ?? TEXT.ru;
@@ -75,7 +83,7 @@ async function deliver(userId: string, render: (t: (typeof TEXT)["ru"]) => strin
   if (target.telegram_id && target.telegram_can_message) {
     tasks.push(sendTelegramNotification(target.telegram_id, text, t.open, url));
   }
-  if (target.vk_id && target.vk_can_message) {
+  if (channels.vk && target.vk_id && target.vk_can_message) {
     tasks.push(sendVkNotification(target.vk_id, text, t.open, encodeDeepLink(link)));
   }
   await Promise.allSettled(tasks);
@@ -106,4 +114,30 @@ export function notifyMessage(userId: string, senderName: string, chatId: string
     (t) => t.message.replace("{name}", senderName).replace("{text}", text ? clip(text) : t.photo),
     { kind: "chat", chatId },
   ).catch(() => undefined);
+}
+
+const TIER_NAMES: Record<Language, Record<InviteTierId, string>> = {
+  ru: { duo: "Дуо", squad: "Сквад", stack: "Стак", raid: "Рейд", guild: "Гильдмастер" },
+  en: { duo: "Duo", squad: "Squad", stack: "Stack", raid: "Raid", guild: "Guildmaster" },
+  uk: { duo: "Дуо", squad: "Сквад", stack: "Стак", raid: "Рейд", guild: "Гільдмайстер" },
+  be: { duo: "Дуа", squad: "Сквад", stack: "Стак", raid: "Рэйд", guild: "Гільдмайстар" },
+};
+
+export function inviteTierName(tier: InviteTierId, language: string): string {
+  return (TIER_NAMES[language as Language] ?? TIER_NAMES.ru)[tier];
+}
+
+/**
+ * An invite was confirmed. Like a like request: only when the inviter is not in the app (there the
+ * realtime event shows a toast), and only through channels they allowed messages on.
+ * `tier` is set when this invite also brought a new badge. Not in VK while REFERRALS_VK is off:
+ * VK has not approved the program there, and the button would open nothing.
+ */
+export function notifyReferral(userId: string, friendName: string, tier: InviteTierId | null): void {
+  if (isConnected(userId)) return;
+  void deliver(userId, (t) => {
+    if (!tier) return t.referral.replace("{name}", friendName);
+    const language = (Object.keys(TEXT) as Language[]).find((key) => TEXT[key] === t) ?? "ru";
+    return t.referralTier.replace("{name}", friendName).replace("{tier}", inviteTierName(tier, language));
+  }, { kind: "screen", screen: "invite" }, { vk: config.referrals.vk }).catch(() => undefined);
 }
